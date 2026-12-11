@@ -1,0 +1,6 @@
+{
+  "name": "swarm0_board",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Live SWARM0 orchestration board and per-agent Context Intelligence sidecar"
+}

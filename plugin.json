@@ -1,0 +1,11 @@
+{
+  "name": "swarm0-ui",
+  "displayName": "SWARM0 UI",
+  "version": "1.0.0",
+  "description": "Live SWARM0 orchestration board, per-agent Context Intelligence, token/cache/cost telemetry, and persistent agent memory editor for Google Antigravity.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open SWARM0 UI",
+    "Inspect live swarm board and agent context usage"
+  ]
+}
