@@ -289,23 +289,24 @@ textarea {
   gap: 5px;
   padding: 7px 6px 8px;
   border: 0;
+  border-bottom: 3px solid transparent;
   background: transparent;
-  color: var(--muted);
+  color: var(--ink);
+  font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  border-bottom: 2px solid transparent;
-
 }
 
 .tab:hover {
-  color: var(--ink);
+  background: var(--hover);
 }
 
 .tab.is-active {
-  color: var(--ink);
-  border-bottom-color: var(--pink);
+  color: var(--active-tab);
+  border-bottom-color: var(--active-tab);
+  font-weight: 800;
 }
 
 .tab-count {
@@ -313,13 +314,13 @@ textarea {
   padding: 0 4px;
   border-radius: var(--radius-sm);
   background: var(--elevated);
-  color: var(--muted);
+  color: var(--ink);
   line-height: 1.5;
 }
 
 .tab.is-active .tab-count {
-  background: var(--pink-bg);
-  color: var(--pink);
+  background: var(--gold);
+  color: var(--on-gold);
 }
 
 /* Global banner */
@@ -1499,8 +1500,7 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
 :root[data-theme="dark"] .btn-primary { border-color: var(--gold); }
 .btn-primary:hover:not(:disabled) { background: var(--gold); opacity: 1; transform: translateY(-1px); box-shadow: 0 2px 0 var(--rule-strong); }
 .seg-btn.is-active { background: var(--gold); color: var(--on-gold); }
-.tab, .tab-count, .pill, .toolbar-meta, .drawer-sec-title, .session-meta { font-family: var(--font-mono); }
-.tab.is-active { border-bottom-color: var(--gold); border-bottom-width: 3px; }
+.pill, .toolbar-meta, .drawer-sec-title, .session-meta { font-family: var(--font-mono); }
 .brand-mark { background: var(--gold); border: 1.5px solid var(--ink); }
 .filter-pill.is-active, .mem-agent-btn.is-active { background: var(--gold); color: var(--on-gold); border-color: var(--on-gold); }
 .mem-agent-btn.is-active .mem-agent-count { color: var(--on-gold); }
@@ -1543,7 +1543,6 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
 .icon-btn, select, input, textarea { border-width: 1px; border-color: var(--line); }
 .kicker, .office-kicker { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.13em; text-transform: uppercase; font-weight: 700; color: var(--signal); }
 .icon-btn:focus-visible, .desk:focus-visible, .tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.tab-count { background: var(--elevated); }
 
 /* ---- Personal note callouts (Board, Agents, Office) ---- */
 .board-personal-note {
@@ -2250,7 +2249,7 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
   letter-spacing: 0.1em;
   text-transform: uppercase;
   font-weight: 700;
-  color: var(--signal);
+  color: var(--ink);
 }
 .pod-count {
   color: var(--muted);
@@ -2275,7 +2274,7 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
   border-radius: var(--radius);
   color: var(--ink);
   cursor: pointer;
-  transition: border-color 120ms ease, background 120ms ease, opacity 120ms ease;
+  transition: border-color 120ms ease, background 120ms ease;
 }
 .desk:hover {
   border-color: var(--line);
@@ -2296,7 +2295,7 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
 .desk.is-idle {
   border-color: var(--divider);
 }
-.desk.is-idle .desk-sprite {
+.desk.is-idle .mascot-sprite.dir {
   opacity: 0.78;
 }
 .desk-sprite {
@@ -2337,7 +2336,7 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
   font-family: var(--font-mono);
   font-weight: 700;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--ink);
   background: var(--elevated);
   border: 1px solid var(--divider);
 }
@@ -2467,8 +2466,6 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
 
 .agent-summary:focus-visible { outline-offset: -2px; }
 .agent-card { scroll-margin-top: 120px; }
-.tab.is-active { border-bottom-color: var(--active-tab); }
-.tab.is-active .tab-count { background: var(--gold); color: var(--on-gold); }
 a { color: var(--signal); }
 
 @media (prefers-reduced-motion: reduce) {
