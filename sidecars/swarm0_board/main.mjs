@@ -24,6 +24,7 @@ import {
   readMemory,
   writeMemory,
 } from './lib/memory-store.mjs';
+import { JournalStoreError, listJournals, readJournal, writeJournal } from './lib/journal-store.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const UI_FILE_RE = /^[\w-]+\.js$/;
@@ -273,6 +274,32 @@ app.api(
     } catch (err) {
       if (err instanceof MemoryStoreError) return jsonError(err.statusCode, err.code, err.message);
       return jsonError(500, 'MEMORY_WRITE_ERROR', 'Unable to save memory file');
+    }
+  },
+  'POST',
+);
+
+app.api(
+  '/api/journal',
+  (data) => {
+    try {
+      return data?.file === undefined ? listJournals() : readJournal(data.file);
+    } catch (err) {
+      if (err instanceof JournalStoreError) return jsonError(err.statusCode, err.code, err.message);
+      return jsonError(500, 'JOURNAL_READ_ERROR', 'Unable to read the journal.');
+    }
+  },
+  'GET',
+);
+
+app.api(
+  '/api/journal',
+  (data) => {
+    try {
+      return writeJournal(data?.file, data?.content);
+    } catch (err) {
+      if (err instanceof JournalStoreError) return jsonError(err.statusCode, err.code, err.message);
+      return jsonError(500, 'JOURNAL_WRITE_ERROR', 'Unable to save the journal.');
     }
   },
   'POST',

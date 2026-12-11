@@ -22,7 +22,7 @@ function renderQuotaSection(quota) {
   const groups = quota?.groups && typeof quota.groups === 'object' ? Object.values(quota.groups) : [];
   if (!groups.length) {
     return `
-      <section class="section-card">
+      <section class="cost-section">
         <div class="section-head">
           <h3 class="section-title">Quota</h3>
           <span class="toolbar-meta">Unavailable</span>
@@ -33,7 +33,7 @@ function renderQuotaSection(quota) {
   }
 
   return `
-    <section class="section-card">
+    <section class="cost-section">
       <div class="section-head">
         <h3 class="section-title">Quota</h3>
         <span class="toolbar-meta num">${groups.length} group${groups.length === 1 ? '' : 's'}</span>
@@ -86,40 +86,43 @@ function renderCostTab(container, state) {
   const maxTokens = rankedWorkers.reduce((m, r) => Math.max(m, r.totalTokens), 1);
 
   const kpisHtml = `
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">Total Tokens</div>
-        <div class="kpi-val num">${fmtTokens(totals.totalTokens)}</div>
-        <div class="kpi-sub num">${Number(totals.turns) || 0} turns</div>
+    <dl class="kpi-strip" aria-label="Session totals">
+      <div class="kpi-item">
+        <dt class="kpi-label">Total Tokens</dt>
+        <dd class="kpi-val">${fmtTokens(totals.totalTokens)}</dd>
+        <dd class="kpi-sub num">${Number(totals.turns) || 0} turns</dd>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Cache Hit</div>
-        <div class="kpi-val num is-mint">${fmtPct(totals.cacheHitPct)}</div>
-        <div class="kpi-sub num">${fmtTokens(totals.cacheReadTokens)} read</div>
+      <div class="kpi-item">
+        <dt class="kpi-label">Cache Hit</dt>
+        <dd class="kpi-val">${fmtPct(totals.cacheHitPct)}</dd>
+        <dd class="kpi-sub num">${fmtTokens(totals.cacheReadTokens)} read</dd>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Est. Cost</div>
-        <div class="kpi-val num">${fmtUsd(totals.estimatedCostUsd)}</div>
-        <div class="kpi-sub num">${Number(totals.toolCalls) || 0} tool calls</div>
+      <div class="kpi-item">
+        <dt class="kpi-label">Est. Cost</dt>
+        <dd class="kpi-val">${fmtUsd(totals.estimatedCostUsd)}</dd>
+        <dd class="kpi-sub num">${Number(totals.toolCalls) || 0} tool calls</dd>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Cache Saved</div>
-        <div class="kpi-val num is-mint">${fmtUsd(totals.cacheSavingsUsd)}</div>
-        <div class="kpi-sub">via prompt cache</div>
+      <div class="kpi-item">
+        <dt class="kpi-label">Cache Saved</dt>
+        <dd class="kpi-val">${fmtUsd(totals.cacheSavingsUsd)}</dd>
+        <dd class="kpi-sub">via prompt cache</dd>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Workers</div>
-        <div class="kpi-val num">${Number(totals.activeAgentCount) || 0} / ${Number(totals.agentCount) || 0}</div>
-        <div class="kpi-sub">active / total</div>
+      <div class="kpi-item">
+        <dt class="kpi-label">Workers</dt>
+        <dd class="kpi-val">${Number(totals.activeAgentCount) || 0} / ${Number(totals.agentCount) || 0}</dd>
+        <dd class="kpi-sub">active / total</dd>
       </div>
-    </div>
+    </dl>
   `;
 
+  const maxModelCost = byModel.reduce((max, model) => Math.max(max, Number(model.estimatedCostUsd) || 0), 0);
   const modelsHtml = byModel.length
     ? `<div class="model-list">${byModel
         .map((m) => {
           const denom = (Number(m.inputTokens) || 0) + (Number(m.cacheReadTokens) || 0);
           const cachePct = denom > 0 ? ((Number(m.cacheReadTokens) || 0) / denom) * 100 : 0;
+          const cost = Number(m.estimatedCostUsd) || 0;
+          const share = maxModelCost > 0 ? Math.max(0, Math.min(100, 100 * cost / maxModelCost)) : 0;
           return `
             <div class="model-row">
               <div class="model-row-top">
@@ -132,6 +135,7 @@ function renderCostTab(container, state) {
                 <span>${fmtPct(cachePct)} cache</span>
                 <span>saved ${fmtUsd(m.cacheSavingsUsd)}</span>
               </div>
+              <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:${share}%"></div></div>
             </div>
           `;
         })
@@ -154,7 +158,7 @@ function renderCostTab(container, state) {
                   <span class="agent-cost-name" title="${escapeHtml(w.name)}">${escapeHtml(w.name)}</span>
                   <span class="agent-cost-nums num">${fmtUsd(row.cost)} &middot; ${fmtTokens(row.totalTokens)}</span>
                 </div>
-                <div class="bar-track"><div class="bar-fill is-pink" style="width:${pct}%"></div></div>
+                <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:${pct}%"></div></div>
               </div>
             </div>
           `;
@@ -166,7 +170,7 @@ function renderCostTab(container, state) {
     ${kpisHtml}
     ${renderQuotaSection(snapshot.quota)}
     <div class="cost-split">
-      <section class="section-card">
+      <section class="cost-section">
         <div class="section-head">
           <h3 class="section-title">By Model</h3>
           <span class="toolbar-meta num">${byModel.length}</span>
@@ -174,7 +178,7 @@ function renderCostTab(container, state) {
         ${modelsHtml}
       </section>
 
-      <section class="section-card">
+      <section class="cost-section">
         <div class="section-head">
           <h3 class="section-title">Per-Agent Burn</h3>
           <span class="toolbar-meta num">Top ${Math.min(20, rankedWorkers.length)}</span>

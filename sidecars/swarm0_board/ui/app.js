@@ -58,6 +58,7 @@ const els = {
     board: document.getElementById('panel-board'),
     cost: document.getElementById('panel-cost'),
     memory: document.getElementById('panel-memory'),
+    journal: document.getElementById('panel-journal'),
   },
 };
 
@@ -232,6 +233,8 @@ function renderActiveTab() {
     renderCostTab(els.panels.cost, state);
   } else if (state.tab === 'memory') {
     renderMemoryTab(els.panels.memory, state, memoryHandlers);
+  } else if (state.tab === 'journal') {
+    renderJournalTab(els.panels.journal);
   }
 }
 

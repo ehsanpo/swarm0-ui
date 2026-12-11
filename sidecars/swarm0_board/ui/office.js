@@ -563,15 +563,21 @@ function officeBuildReplay() {
   scrub.min = '0';
   scrub.setAttribute('aria-label', 'Board message');
   const readout = officeEl('output', 'num');
-  controls.append(play, speed, scrub, readout, live);
+  const saveGif = officeEl('button', 'btn replay-export', 'Save GIF');
+  saveGif.type = 'button';
+  saveGif.disabled = true;
+  controls.append(play, speed, scrub, readout, live, saveGif);
 
   const ticker = officeEl('div', 'office-ticker');
   const tickerWho = officeEl('span', 'ticker-who num', 'LIVE');
   const tickerText = officeEl('span', 'ticker-text', 'Live floor — select any desk or press Replay.');
   ticker.append(tickerWho, tickerText);
 
+  const exportError = officeEl('div', 'journal-error');
+  exportError.setAttribute('role', 'alert');
+  exportError.hidden = true;
   office.replay = {
-    play, live, speed, scrub, readout, ticker, tickerWho, tickerText,
+    saveGif, exportError, exporting: false, play, live, speed, scrub, readout, ticker, tickerWho, tickerText,
     index: -1, timer: 0, board: [], snap: null, sessionId: null,
   };
   play.addEventListener('click', () => {
@@ -596,8 +602,188 @@ function officeBuildReplay() {
   speed.addEventListener('change', () => {
     if (office.replay.timer) officeAdvanceReplay();
   });
-  root.append(controls, ticker);
+  const replay = office.replay;
+  saveGif.addEventListener('click', () => {
+    exportError.hidden = true;
+    void officeSaveGif(replay);
+  });
+  root.append(controls, ticker, exportError);
   return root;
+}
+
+function officeGifAsset(url) {
+  const image = new Image();
+  image.src = url;
+  return image.decode().then(() => image, () => null);
+}
+
+function officeGifText(ctx, value, x, y, width) {
+  const text = officePlain(value, 180);
+  if (ctx.measureText(text).width <= width) {
+    ctx.fillText(text, x, y);
+    return;
+  }
+  const chars = Array.from(text);
+  while (chars.length && ctx.measureText(`${chars.join('')}…`).width > width) chars.pop();
+  ctx.fillText(`${chars.join('')}…`, x, y);
+}
+
+function officeGifDraw(ctx, art, boardStep, status, palette, snap) {
+  const { floor, seats } = art;
+  ctx.drawImage(floor, 0, 0, OFFICE_STAGE_W, OFFICE_STAGE_H);
+  const targets = new Set((boardStep.mentions || []).map((name) => officePersona(name, snap)));
+  for (const [id, info] of seats) {
+    if (id === 'lenny' || !(targets.has(id) || status.get(id) === 'working')) continue;
+    ctx.save();
+    ctx.strokeStyle = '#ffd376';
+    ctx.shadowColor = '#ffc558';
+    ctx.shadowBlur = 7;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (const [i, pair] of officeRoutePoints(id).split(' ').entries()) {
+      const [x, y] = pair.split(',').map(Number);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+  for (const [id, { chair, desk, monitor, sheet, name, cfg }] of seats) {
+    const { x, y, facing } = cfg;
+    const state = status.get(id) || 'idle';
+    const fromBack = facing === 'down';
+    const side = facing === 'right' ? 1 : facing === 'left' ? -1 : 0;
+    const accent = state === 'working' ? '#9aebad' : state === 'waiting' ? '#ffd376' : '#b1dbd0';
+    if (state === 'working' || state === 'waiting') {
+      ctx.save();
+      ctx.shadowColor = ctx.strokeStyle = accent;
+      ctx.shadowBlur = 8;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 34, 24, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    function furniture() {
+      if (desk) ctx.drawImage(desk, x - 31 + side * 11, y + (fromBack ? 0 : -20), 62, 33);
+      if (monitor) ctx.drawImage(monitor, x - 17 + side * 16, y + (fromBack ? -11 : -27), 34, 19);
+    }
+    if (!fromBack) furniture();
+    if (chair) ctx.drawImage(chair, x - 14 - side * 11, y + (fromBack ? -21 : 0), 28, 29);
+    const frame = OFFICE_FACING_FRAME[facing] ?? 4;
+    if (sheet) {
+      const sw = sheet.naturalWidth / 3;
+      const sh = sheet.naturalHeight / 3;
+      ctx.drawImage(sheet, (frame % 3) * sw, Math.floor(frame / 3) * sh, sw, sh, x - 14 - side * 11, y - 21, 28, 28);
+    } else {
+      ctx.fillStyle = '#f7eedb';
+      ctx.font = 'bold 12px Consolas, monospace';
+      ctx.fillText(name.slice(0, 2), x - 7, y);
+    }
+    if (fromBack) furniture();
+    const label = `${officeShortName(name)}${state === 'idle' ? '' : ` · ${OFFICE_STATE_LABEL[state]}`}`;
+    ctx.font = 'bold 9px Consolas, monospace';
+    const labelWidth = Math.ceil(ctx.measureText(label).width);
+    ctx.fillStyle = '#1b2627';
+    ctx.fillRect(x - labelWidth / 2 - 3, y + 23, labelWidth + 6, 14);
+    ctx.fillStyle = state === 'idle' ? '#f7eedb' : accent;
+    ctx.fillText(label, x - labelWidth / 2, y + 33);
+  }
+  const {body,note} = splitPersonalNote(boardStep.text);
+  const base = boardStep.persona?.base || officePersona(boardStep.agent, snap);
+  const speaker = boardStep.persona?.displayName || officeRosterInfo(snap, base).name;
+  ctx.fillStyle = palette.panel;
+  ctx.fillRect(0, OFFICE_STAGE_H, OFFICE_STAGE_W, 84);
+  ctx.fillStyle = palette.signal;
+  ctx.font = 'bold 13px Consolas, monospace';
+  officeGifText(ctx, `SWARM0 · #${boardStep.seq} · ${speaker}`, 14, 437, 420);
+  ctx.fillStyle = palette.ink;
+  ctx.font = '15px Bahnschrift, Segoe UI, sans-serif';
+  officeGifText(ctx, body || note, 14, 460, 420);
+  if (note && body) {
+    ctx.fillStyle = palette.muted;
+    ctx.font = 'italic 13px Segoe UI, sans-serif';
+    officeGifText(ctx, `“${note}”`, 14, 480, 420);
+  }
+}
+
+async function officeSaveGif(replay) {
+  if (replay.exporting || !replay.board.length) return;
+  replay.exporting = true;
+  replay.saveGif.disabled = true;
+  replay.saveGif.textContent = 'Preparing GIF…';
+  const board = [...replay.board].sort((a,b) => a.seq - b.seq);
+  const snap = replay.snap;
+  const nextPaint = () => new Promise((resolve) => setTimeout(resolve, 0));
+  try {
+    const encoder = window.SwarmGifEncoder;
+    if (!encoder?.encodeAnimatedGif) throw new Error('GIF encoder did not load. Reopen SWARM0 and retry.');
+    const floorUrl = (file) => `/office-sprite?name=${encodeURIComponent(file)}`;
+    const assets = new Map();
+    const load = (url) => {
+      if (!assets.has(url)) assets.set(url, officeGifAsset(url));
+      return assets.get(url);
+    };
+    const [floor, seats] = await Promise.all([
+      load(floorUrl('office-bg.png')),
+      Promise.all(Object.entries(OFFICE_SEATS).map(async ([id,cfg]) => {
+        const info = officeRosterInfo(snap, id);
+        const [chair, desk, monitor, sheet] = await Promise.all([
+          load(floorUrl(cfg.chair)), load(floorUrl(cfg.desk)), load(floorUrl(cfg.prop)),
+          load(info.entry?.mascotDirectionsUrl || `/mascot?name=${id}-directions.webp`),
+        ]);
+        return [id,{chair,desk,monitor,sheet,name:info.name,cfg}];
+      })),
+    ]);
+    if (!floor) throw new Error('Office floor artwork did not load. Reopen SWARM0 and retry.');
+    const canvas = document.createElement('canvas');
+    canvas.width = OFFICE_STAGE_W;
+    canvas.height = OFFICE_STAGE_H + 84;
+    const ctx = canvas.getContext('2d', {willReadFrequently:true});
+    if (!ctx) throw new Error('Canvas is unavailable.');
+    ctx.imageSmoothingEnabled = false;
+    const palette = Object.fromEntries(['panel','ink','signal','muted'].map((key) => [key,getComputedStyle(document.documentElement).getPropertyValue(`--${key}`).trim()]));
+    const count = Math.min(36, board.length);
+    const indices = Array.from({length:count}, (_,i) => count === 1 ? 0 : Math.round(i * (board.length - 1) / (count - 1)));
+    const frames = [];
+    const history = new Map();
+    let next = 0;
+    for (const index of indices) {
+      while (next <= index) {
+        const msg = board[next++];
+        if (msg.kind === 'brief') for (const target of msg.mentions || []) history.set(target, 'waiting');
+        history.set(msg.agent, msg.isDone ? 'done' : 'working');
+      }
+      const status = new Map();
+      for (const [worker, value] of history) {
+        const base = officePersona(worker, snap);
+        const rank = { idle:0, done:1, waiting:2, working:3 };
+        if (rank[value] > rank[status.get(base) || 'idle']) status.set(base,value);
+      }
+      officeGifDraw(ctx, {floor,seats}, board[index], status, palette, snap);
+      frames.push(ctx.getImageData(0,0,canvas.width,canvas.height));
+      replay.saveGif.textContent = `GIF ${frames.length}/${count}…`;
+      await nextPaint();
+    }
+    replay.saveGif.textContent = 'Encoding GIF…';
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+    const blob = encoder.encodeAnimatedGif({width:canvas.width,height:canvas.height,frames,delayMs:500});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'swarm0-workflow.gif';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  } catch (error) {
+    replay.exportError.textContent = error instanceof Error ? `GIF export failed: ${error.message}` : 'GIF export failed. Try again.';
+    replay.exportError.hidden = false;
+  } finally {
+    replay.exporting = false;
+    replay.saveGif.disabled = !replay.board.length;
+    replay.saveGif.textContent = 'Save GIF';
+  }
 }
 
 function officePauseReplay() {
@@ -676,6 +862,7 @@ function officeRefreshFrame() {
 
   r.play.textContent = r.timer ? 'Pause' : msg ? 'Play' : 'Replay';
   r.play.disabled = !r.board.length;
+  r.saveGif.disabled = r.exporting || !r.board.length;
   r.live.disabled = !msg;
   r.scrub.disabled = !r.board.length;
   r.scrub.max = Math.max(0, r.board.length - 1);
