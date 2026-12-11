@@ -1,4 +1,4 @@
-/* Office tab: live pod floor. Builds the DOM once, then patches desks in place on every poll. */
+/* Office tab: sidebar-first 2D pixel-art pod floor + replay. Builds DOM once, patches in place. */
 
 const OFFICE_PODS = [
   { key: 'design', label: 'Design Pod', ids: ['martin', 'rebecca', 'ida', 'luong'] },
@@ -17,6 +17,29 @@ const OFFICE_FALLBACK = {
   david: { name: 'David', role: 'Frontend Intern' },
   fredrik: { name: 'Fredrik', role: 'Security Engineer' },
   esi: { name: 'Esi', role: 'Ops' },
+};
+
+const OFFICE_STATE_LABEL = {
+  working: 'BUSY',
+  waiting: 'WAIT',
+  done: 'DONE',
+  idle: 'IDLE',
+};
+
+/* 2D pixel-art floor coordinates in 416x320 room units */
+const OFFICE_STAGE_W = 416;
+const OFFICE_STAGE_H = 320;
+const OFFICE_SEAT_POS = {
+  lenny: [208, 102],
+  martin: [60, 184],
+  rebecca: [158, 184],
+  ida: [258, 184],
+  luong: [356, 184],
+  jony: [48, 268],
+  andreas: [128, 268],
+  david: [208, 268],
+  fredrik: [288, 268],
+  esi: [368, 268],
 };
 
 const OFFICE_DIRECTION_ORDER = [5, 8, 7, 6, 3, 0, 1, 2];
@@ -46,8 +69,12 @@ function officeBestWorker(workers, id) {
   return best;
 }
 
+function officeShortName(name) {
+  return String(name || '').split(/[\s(]/)[0].trim() || String(name || '');
+}
+
 function officePlain(text, max) {
-  const flat = String(text || '').replace(/`/g, '').replace(/\s+/g, ' ').trim();
+  const flat = String(text || '').replace(/`/g, '').replace(/\*\*|__/g, '').replace(/\s+/g, ' ').trim();
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 }
 
@@ -58,7 +85,20 @@ function officeEl(tag, cls, text) {
   return el;
 }
 
-function createDesk(id, office) {
+function officeSpriteImg(name, cls) {
+  const img = officeEl('img', cls);
+  img.src = `/office-sprite?name=${encodeURIComponent(name)}`;
+  img.alt = '';
+  img.draggable = false;
+  img.decoding = 'async';
+  img.addEventListener('error', () => {
+    img.hidden = true;
+    img.parentElement?.classList.add('sprite-fallback-active');
+  });
+  return img;
+}
+
+function createDesk(id) {
   const fb = OFFICE_FALLBACK[id] || { name: id, role: '' };
   const btn = officeEl('button', 'desk is-idle');
   btn.type = 'button';
@@ -73,30 +113,39 @@ function createDesk(id, office) {
   dot.setAttribute('aria-hidden', 'true');
   sprite.append(fallback, dir, react, dot);
 
+  const infoWrap = officeEl('span', 'desk-info');
+  const topRow = officeEl('span', 'desk-top');
   const name = officeEl('strong', 'desk-name', fb.name);
+  const status = officeEl('span', 'desk-status', 'IDLE');
+  topRow.append(name, status);
+
   const role = officeEl('span', 'desk-role', fb.role);
-  const status = officeEl('span', 'desk-status', 'idle');
   const ctx = officeEl('span', 'desk-ctx');
-  const ctxText = officeEl('span', 'num', 'Context unavailable');
+  const ctxText = officeEl('span', 'num', 'Standby');
   const track = officeEl('span', 'bar-track');
   const fill = officeEl('span', 'bar-fill');
   fill.style.width = '0%';
   track.append(fill);
   ctx.append(ctxText, track);
-  const say = officeEl('span', 'desk-say');
-  btn.append(sprite, name, role, status, ctx, say);
+
+  const say = officeEl('span', 'desk-say', '');
+  infoWrap.append(topRow, role, ctx, say);
+  btn.append(sprite, infoWrap);
 
   const desk = {
-    id, btn, dir, react, fallback, name, role, status, ctxText, fill, say,
-    frame: 4, reacting: false, reactionIndex: 0, finish: 0, worker: null, state: 'idle', urlKey: '',
+    id, btn, dir, react, fallback, dot, name, role, status, ctxText, fill, say,
+    frame: 4, reacting: false, reactionIndex: 0, finish: 0, worker: null, state: 'idle', urlKey: '', personalNote: '',
   };
   btn.addEventListener('click', () => {
-    if (officeMotion.matches) { office.onFocus(desk); return; }
-    clearTimeout(desk.finish);
-    desk.reacting = true;
-    desk.react.style.backgroundPosition = officeFramePos(OFFICE_REACTION_FRAMES[desk.reactionIndex++ % 9]);
-    btn.classList.add('reacting');
-    desk.finish = setTimeout(() => { desk.reacting = false; btn.classList.remove('reacting'); }, 680);
+    if (!officeMotion.matches) {
+      clearTimeout(desk.finish);
+      desk.reacting = true;
+      desk.react.style.backgroundPosition = officeFramePos(OFFICE_REACTION_FRAMES[desk.reactionIndex++ % 9]);
+      btn.classList.add('reacting');
+      desk.finish = setTimeout(() => { desk.reacting = false; btn.classList.remove('reacting'); }, 680);
+    }
+    office.selectedId = desk.id;
+    officeUpdateInspector();
     office.onFocus(desk);
   });
   return desk;
@@ -141,7 +190,76 @@ function aimDesk(desk, x, y) {
   }
 }
 
-const office = { root: null, desks: new Map(), pods: new Map(), noteEl: null, metaEl: null, onFocus: () => {}, bound: false };
+const office = {
+  root: null,
+  desks: new Map(),
+  pods: new Map(),
+  inspector: null,
+  metaEl: null,
+  selectedId: 'lenny',
+  onFocus: () => {},
+  onInspectWorker: () => {},
+  bound: false,
+};
+
+function officeBuildInspector() {
+  const box = officeEl('div', 'office-inspector');
+  box.setAttribute('role', 'status');
+  const head = officeEl('div', 'inspector-head');
+  const who = officeEl('div', 'inspector-who');
+  const name = officeEl('strong', 'inspector-name', 'Lenny');
+  const pill = officeEl('span', 'inspector-pill is-idle', 'IDLE');
+  const role = officeEl('span', 'inspector-role', 'Coordinator');
+  who.append(name, pill, role);
+  const openBtn = officeEl('button', 'btn inspector-open', 'Context');
+  openBtn.type = 'button';
+  openBtn.hidden = true;
+  openBtn.addEventListener('click', () => {
+    const d = office.desks.get(office.selectedId);
+    if (d?.worker?.conversationId) office.onInspectWorker(d.worker);
+  });
+  head.append(who, openBtn);
+  const quote = officeEl('div', 'inspector-quote', 'Select any desk to inspect status and personal notes.');
+  box.append(head, quote);
+  office.inspector = { box, name, pill, role, openBtn, quote };
+  return box;
+}
+
+function officeUpdateInspector() {
+  const ins = office.inspector;
+  if (!ins) return;
+  const r = office.replay;
+  const snap = r?.snap;
+  const desk = office.desks.get(office.selectedId) || office.desks.get('lenny');
+  if (!desk) return;
+  const info = officeRosterInfo(snap, desk.id);
+  const label = OFFICE_STATE_LABEL[desk.state] || 'IDLE';
+  ins.name.textContent = info.name;
+  ins.role.textContent = info.role;
+  ins.pill.textContent = label;
+  ins.pill.className = `inspector-pill is-${desk.state}`;
+  ins.openBtn.hidden = !desk.worker?.conversationId;
+
+  const maxIdx = r && r.index >= 0 ? r.index : -1;
+  const note = desk.personalNote || latestPersonalNoteFor(r?.board || [], desk.worker?.name || '', desk.id, maxIdx);
+  if (note) {
+    ins.quote.textContent = `“${note}”`;
+    ins.quote.classList.add('is-personal');
+  } else {
+    const last = officeLastMessage(snap, desk.id, maxIdx);
+    ins.quote.classList.remove('is-personal');
+    ins.quote.textContent = last
+      ? `Last post #${last.seq}: ${officePlain(last.text, 140)}`
+      : `${info.name} (${info.role}) — standing by for next brief.`;
+  }
+
+  for (const [id, seat] of office.scene?.seats || []) {
+    seat.btn.classList.toggle('is-selected', id === desk.id);
+  }
+  for (const [id, d] of office.desks) {
+    d.btn.classList.toggle('is-selected', id === desk.id);
+  }
+}
 
 function officeBuild(container) {
   container.textContent = '';
@@ -150,21 +268,23 @@ function officeBuild(container) {
 
   const root = officeEl('div', 'office');
   const head = officeEl('div', 'office-head');
-  const titleWrap = officeEl('div');
+  const titleWrap = officeEl('div', 'office-title-wrap');
   titleWrap.append(officeEl('div', 'office-kicker', 'Live floor'), officeEl('h2', 'office-title', 'Studio Office'));
   office.metaEl = officeEl('span', 'office-meta num', '');
   head.append(titleWrap, office.metaEl);
 
   const floor = officeEl('div', 'floor');
   officeBuildScene(floor);
+  floor.append(officeBuildInspector());
 
+  const podsWrap = officeEl('div', 'office-pods');
   const command = officeEl('section', 'command');
   command.setAttribute('aria-label', 'Command desk');
   command.append(officeEl('div', 'pod-label', 'Command desk'));
-  const lenny = createDesk('lenny', office);
+  const lenny = createDesk('lenny');
   office.desks.set('lenny', lenny);
   command.append(lenny.btn);
-  floor.append(command);
+  podsWrap.append(command);
   office.pods.set('command', command);
 
   for (const pod of OFFICE_PODS) {
@@ -175,19 +295,18 @@ function officeBuild(container) {
     label.append(officeEl('span', '', pod.label), count);
     const desks = officeEl('div', 'pod-desks');
     for (const id of pod.ids) {
-      const desk = createDesk(id, office);
+      const desk = createDesk(id);
       office.desks.set(id, desk);
       desks.append(desk.btn);
     }
     sec.append(label, desks);
     sec._count = count;
-    floor.append(sec);
+    podsWrap.append(sec);
     office.pods.set(pod.key, sec);
   }
 
-  office.noteEl = officeEl('div', 'office-note');
-  office.noteEl.setAttribute('role', 'status');
-  root.append(head, officeBuildReplay(), floor, office.noteEl);
+  floor.append(podsWrap);
+  root.append(head, officeBuildReplay(), floor);
   container.append(root);
   office.root = root;
   officeBindGlobal(container);
@@ -215,8 +334,8 @@ function officeBindGlobal(container) {
     office.desks.forEach((d) => {
       if (d.state !== 'working' || d.reacting) return;
       d.react.style.backgroundPosition = officeFramePos(OFFICE_REACTION_FRAMES[d.reactionIndex++ % 9]);
-      const sprite = office.scene.buttons.get(d.id)?.firstChild;
-      if (sprite) sprite.style.backgroundPosition = d.react.style.backgroundPosition;
+      const seat = office.scene?.seats.get(d.id);
+      if (seat) seat.mascot.style.backgroundPosition = d.react.style.backgroundPosition;
     });
   }, 1400);
 }
@@ -227,16 +346,17 @@ function officeRosterInfo(snap, id) {
   return { name: entry?.name || fb.name, role: entry?.role || fb.role, entry };
 }
 
-function officeLastMessage(snap, id) {
+function officeLastMessage(snap, id, maxIndex = -1) {
   const board = snap?.board || [];
-  for (let i = board.length - 1; i >= 0; i--) {
+  const start = maxIndex >= 0 ? Math.min(maxIndex, board.length - 1) : board.length - 1;
+  for (let i = start; i >= 0; i--) {
     const m = board[i];
     if ((m.persona?.base || m.agent) === id) return m;
   }
   return null;
 }
 
-function updateDesk(desk, snap, workers) {
+function updateDesk(desk, snap, workers, boardOverride) {
   const info = officeRosterInfo(snap, desk.id);
   const worker = officeBestWorker(workers, desk.id);
   const st = officeStatus(worker);
@@ -244,9 +364,9 @@ function updateDesk(desk, snap, workers) {
   desk.state = st;
   desk.name.textContent = info.name;
   desk.role.textContent = info.role;
-  desk.btn.className = `desk is-${st}${desk.reacting ? ' reacting' : ''}`;
-  desk.status.textContent = st;
-  desk.btn.querySelector('.status-dot').className = `status-dot is-${st}`;
+  desk.btn.className = `desk is-${st}${desk.reacting ? ' reacting' : ''}${office.selectedId === desk.id ? ' is-selected' : ''}`;
+  desk.status.textContent = OFFICE_STATE_LABEL[st] || 'IDLE';
+  desk.dot.className = `status-dot is-${st}`;
 
   const persona = worker?.persona || info.entry || {};
   setDeskSprites(
@@ -257,183 +377,203 @@ function updateDesk(desk, snap, workers) {
 
   const m = worker?.metrics;
   const pct = m && Number.isFinite(Number(m.contextPct)) ? Math.max(0, Math.min(100, Number(m.contextPct))) : null;
-  desk.ctxText.textContent = pct == null ? 'Context unavailable' : `${pct.toFixed(0)}% context`;
+  desk.ctxText.textContent = pct == null ? 'Standby' : `${pct.toFixed(0)}% ctx`;
   desk.fill.style.width = `${pct ?? 0}%`;
   const level = m?.compactionStatus?.level;
   desk.fill.className = `bar-fill${level === 'compact-now' ? ' is-compact-now' : level === 'watch' ? ' is-watch' : ''}`;
 
-  const ownMessage = snap?.board?.findLast((m) => m.agent === worker?.name);
-  const msg = st === 'idle' ? null : ownMessage || officeLastMessage(snap, desk.id);
-  desk.say.textContent = msg ? officePlain(msg.text, desk.id === 'lenny' ? 160 : 90) : '';
+  const board = boardOverride || snap?.board || [];
+  const personalNote = latestPersonalNoteFor(board, worker?.name || '', desk.id);
+  desk.personalNote = personalNote;
+  desk.say.textContent = personalNote ? `“${personalNote}”` : '';
 }
 
 function renderOfficeTab(container, state, handlers) {
   if (!office.root || !container.contains(office.root)) officeBuild(container);
   const snap = state.snapshot;
-  office.onFocus = (desk) => {
-    if (desk.worker?.conversationId) {
-      office.noteEl.textContent = '';
-      handlers.onFocusAgent(desk.worker);
-      return;
-    }
-    const info = officeRosterInfo(snap, desk.id);
-    const last = officeLastMessage(snap, desk.id);
-    office.noteEl.textContent = last
-      ? `${info.name} is not in this session. Last board post #${last.seq}: ${officePlain(last.text, 140)}`
-      : `${info.name} (${info.role}) is not in this session.`;
-  };
-
+  office.onInspectWorker = (worker) => handlers.onFocusAgent(worker);
+  office.onFocus = () => {};
   officeUpdateReplay(snap);
 }
 
-const OFFICE_POS = {
-  lenny: [215, 215], martin: [65, 265], rebecca: [143, 265], ida: [65, 342], luong: [143, 342],
-  jony: [265, 65], andreas: [345, 65], david: [345, 143], fredrik: [278, 315], esi: [356, 315],
-};
-const isoPoint = (x, y, z = 0) => [430 + (x - y) * Math.sqrt(3) / 2, 63 + (x + y) / 2 - z];
-const isoPoly = (cls, ...points) => `<polygon class="${cls}" points="${points.map(p => isoPoint(...p).join(',')).join(' ')}"/>`;
-function isoBox(cls, x, y, z, w, d, h) {
-  const a = [x, y, z+h], b = [x+w, y, z+h], c = [x+w, y+d, z+h], e = [x, y+d, z+h];
-  return isoPoly(`${cls} iso-front`, e, c, [x+w,y+d,z], [x,y+d,z]) +
-    isoPoly(`${cls} iso-side`, b, c, [x+w,y+d,z], [x+w,y,z]) + isoPoly(`${cls} iso-top`, a,b,c,e);
-}
-const isoLine = (cls, points) => `<polyline class="${cls}" points="${points.map(p => isoPoint(...p).join(',')).join(' ')}"/>`;
-
-// Terminal layout adapted from dontbemichael floor-inline.html (MIT; assets/dontbemichael-LICENSE.txt).
-function officeTerminal(x, y) {
-  const screen = (xx, zz, w) => isoLine('iso-readout', [[x+xx,y-7,zz],[x+xx+w,y-7,zz]]);
-  return isoBox('iso-desk',x-24,y-12,0,4,4,20) + isoBox('iso-desk',x+20,y+10,0,4,4,20) +
-    isoBox('iso-desk',x-25,y-15,19,50,30,4) + isoBox('iso-screen',x-21,y-11,23,29,4,19) +
-    screen(-21,37,29) + screen(-17,32,14) + screen(-17,27,19);
-}
-
 function officeBuildScene(floor) {
-  const scene = officeEl('div', 'iso-office');
+  const scene = officeEl('div', 'px-office');
+
+  const bg = officeSpriteImg('office-bg.png', 'px-bg');
+  scene.append(bg);
+
   const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns,'svg');
-  svg.setAttribute('viewBox','0 0 860 520');
-  svg.setAttribute('aria-hidden','true');
-  let content = isoBox('iso-slab',0,0,-18,430,430,18);
-  for(let i=20;i<430;i+=20) {
-    content += isoLine('iso-grid',[[i,0],[i,430]]) + isoLine('iso-grid',[[0,i],[430,i]]);
-  }
-  content += isoBox('iso-pad iso-design',31,229,0,149,150,2) +
-    isoBox('iso-pad iso-engineering',232,31,0,149,149,2) +
-    isoBox('iso-pad iso-security',242,279,0,151,73,2);
-  content += '<g class="iso-paths"></g>';
-  for (const [id,[x,y]] of Object.entries(OFFICE_POS).sort((a,b)=>(a[1][0]+a[1][1])-(b[1][0]+b[1][1]))) {
-    content += `<g data-seat="${id}">${id === 'lenny' ? isoBox('iso-glass',181,181,0,68,68,74) : officeTerminal(x,y)}</g>`;
-  }
-  for (const [x,y] of [[35,183],[401,176],[201,394]]) {
-    const [px,py]=isoPoint(x,y,16);
-    content += isoBox('iso-pot',x-7,y-7,0,14,14,16) + `<path class="iso-plant" d="M${px} ${py}q-19-24 0-12q12-25 16-14q-1 16-16 26Z"/>`;
-  }
-  content += isoBox('iso-cooler',97,102,0,18,18,28) + isoBox('iso-glass',100,105,28,12,12,16);
-  svg.innerHTML = content;
-  const counts = officeEl('div','iso-counts');
-  const bubble = officeEl('div','iso-bubble');
-  bubble.hidden = true;
-  scene.append(svg, counts, bubble);
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('class', 'px-conduits');
+  svg.setAttribute('viewBox', `0 0 ${OFFICE_STAGE_W} ${OFFICE_STAGE_H}`);
+  svg.setAttribute('aria-hidden', 'true');
+  const paths = document.createElementNS(ns, 'g');
+  paths.setAttribute('class', 'px-paths');
+  svg.append(paths);
+  scene.append(svg);
+
+  const zoneDesign = officeEl('span', 'px-zone px-zone-design', 'DESIGN POD');
+  const zoneEng = officeEl('span', 'px-zone px-zone-eng', 'ENGINEERING & SECURITY');
+  scene.append(zoneDesign, zoneEng);
+
+  const counts = officeEl('div', 'px-counts num');
+  scene.append(counts);
   floor.append(scene);
-  office.scene = { paths: svg.querySelector('.iso-paths'), scene, counts, bubble, buttons: new Map() };
+
+  office.scene = { paths, scene, counts, seats: new Map() };
+}
+
+function createSceneSeat(id, d) {
+  const [x, y] = OFFICE_SEAT_POS[id];
+  const isCmd = id === 'lenny';
+  const btn = officeEl('button', `px-seat${isCmd ? ' is-command' : ''}`);
+  btn.type = 'button';
+  btn.dataset.seat = id;
+  btn.dataset.state = 'idle';
+  btn.style.setProperty('--seat-x', `${(x / OFFICE_STAGE_W) * 100}%`);
+  btn.style.setProperty('--seat-y', `${(y / OFFICE_STAGE_H) * 100}%`);
+
+  const ring = officeEl('span', 'px-ring');
+  ring.setAttribute('aria-hidden', 'true');
+
+  const chair = officeSpriteImg(isCmd ? 'chair-command.png' : 'chair.png', 'px-chair');
+  const mascot = officeEl('span', 'px-mascot');
+
+  const furniture = officeEl('span', 'px-furniture');
+  furniture.setAttribute('aria-hidden', 'true');
+  const deskImg = officeSpriteImg(isCmd ? 'desk-command.png' : 'desk.png', 'px-desk-img');
+  const monitorWrap = officeEl('span', 'px-monitor-wrap');
+  const monitorImg = officeSpriteImg('monitor.png', 'px-monitor-img');
+  const screenGlow = officeEl('span', 'px-screen-glow');
+  monitorWrap.append(monitorImg, screenGlow);
+  furniture.append(deskImg, monitorWrap);
+
+  const badge = officeEl('span', 'px-pill num', d.name.textContent);
+  badge.dataset.state = 'idle';
+
+  btn.append(ring, chair, mascot, furniture, badge);
+  btn.addEventListener('click', () => {
+    office.selectedId = id;
+    officeUpdateInspector();
+    if (!officeMotion.matches) {
+      clearTimeout(d.finish);
+      d.reacting = true;
+      d.react.style.backgroundPosition = officeFramePos(OFFICE_REACTION_FRAMES[d.reactionIndex++ % 9]);
+      d.btn.classList.add('reacting');
+      d.finish = setTimeout(() => { d.reacting = false; d.btn.classList.remove('reacting'); }, 680);
+    }
+  });
+
+  return { btn, mascot, badge };
 }
 
 function officeRenderScene() {
   const sc = office.scene;
-  const counts = { working:0,waiting:0,done:0,idle:0 };
+  if (!sc) return;
+  const counts = { working: 0, waiting: 0, done: 0, idle: 0 };
   const replay = office.replay;
   const message = replay?.index >= 0 ? replay.board[replay.index] : null;
-  const targets = new Set((message?.mentions || []).map(name => officePersona(name, replay.snap)));
-  const speaker = message?.persona?.base || officePersona(message?.agent, replay?.snap);
+  const targets = new Set((message?.mentions || []).map((name) => officePersona(name, replay.snap)));
+  const [lx, ly] = OFFICE_SEAT_POS.lenny;
   let lines = '';
-  for (const [id,d] of office.desks) {
-    const [x,y] = OFFICE_POS[id];
-    const [px,py] = isoPoint(x,y,id === 'lenny' ? 45 : 30);
-    if (!sc.buttons.has(id)) {
-      const button = officeEl('button','iso-seat');
-      button.type = 'button';
-      button.style.setProperty('--seat-x',`${px/8.6}%`);
-      button.style.setProperty('--seat-y',`${py/5.2}%`);
-      const sprite = officeEl('span','iso-mascot');
-      const hud = officeEl('span','iso-hud');
-      hud.setAttribute('aria-hidden','true');
-      hud.append(officeEl('strong'),officeEl('span'),officeEl('span','iso-hud-status'),officeEl('span'),officeEl('progress'));
-      button.append(sprite,hud);
-      button.addEventListener('click',() => d.btn.click());
-      sc.scene.append(button);
-      sc.buttons.set(id,button);
+
+  for (const [id, d] of office.desks) {
+    if (!sc.seats.has(id)) {
+      const seat = createSceneSeat(id, d);
+      sc.scene.append(seat.btn);
+      sc.seats.set(id, seat);
     }
-    const button = sc.buttons.get(id);
-    button.setAttribute('aria-label',`${d.name.textContent}: ${d.state}. Open agent details`);
-    button.dataset.state = d.state;
+
+    const seat = sc.seats.get(id);
+    const labelText = OFFICE_STATE_LABEL[d.state] || 'IDLE';
+    seat.btn.setAttribute('aria-label', `${d.name.textContent}: ${labelText}. Select desk`);
+    seat.btn.dataset.state = d.state;
+    seat.btn.classList.toggle('is-selected', office.selectedId === id);
+
     const sprite = d.state === 'working' && !officeMotion.matches ? d.react : d.dir;
-    button.firstChild.style.backgroundImage = sprite.style.backgroundImage;
-    button.firstChild.style.backgroundPosition = sprite.style.backgroundPosition;
-    button.firstChild.textContent = d.dir.style.backgroundImage ? '' : d.name.textContent.slice(0,2);
-    const [label,role,status,snippet,progress] = button.lastChild.children;
-    label.textContent = d.name.textContent;
-    role.textContent = d.role.textContent;
-    status.textContent = d.state;
-    snippet.textContent = d.say.textContent;
-    progress.max = 100;
-    const context = parseFloat(d.fill.style.width);
-    progress.hidden = !d.ctxText.textContent.includes('%');
-    progress.value = Number.isFinite(context) ? context : 0;
-    counts[d.state]++;
-    if (id !== 'lenny' && (message ? targets.has(id) : d.state === 'working')) {
-      lines += isoLine('dispatch-line',[[215,215],[x,215],[x,y]]);
+    seat.mascot.style.backgroundImage = sprite.style.backgroundImage;
+    seat.mascot.style.backgroundPosition = sprite.style.backgroundPosition;
+    seat.mascot.textContent = d.dir.style.backgroundImage ? '' : d.name.textContent.slice(0, 2);
+
+    const shortName = officeShortName(d.name.textContent);
+    seat.badge.textContent = d.state === 'idle' ? shortName : `${shortName} · ${labelText}`;
+    seat.badge.dataset.state = d.state;
+
+    counts[d.state] = (counts[d.state] || 0) + 1;
+
+    const isLit = id !== 'lenny' && (d.state === 'working' || (message && targets.has(id)));
+    if (isLit) {
+      const [sx, sy] = OFFICE_SEAT_POS[id];
+      const midY = sy > 220 ? 142 : 140;
+      const pts = `${lx},${ly + 8} ${lx},${midY} ${sx},${midY} ${sx},${sy - 14}`;
+      lines += `<polyline class="dispatch-glow" points="${pts}"/><polyline class="dispatch-line" points="${pts}"/>`;
     }
   }
+
   if (sc.paths.innerHTML !== lines) sc.paths.innerHTML = lines;
-  sc.counts.textContent = `${counts.working} working · ${counts.waiting} waiting · ${counts.done} done · ${office.desks.size} desks`;
-  sc.bubble.hidden = !speaker || !OFFICE_POS[speaker];
-  if (!sc.bubble.hidden) {
-    const [x,y] = isoPoint(...OFFICE_POS[speaker],65);
-    sc.bubble.style.setProperty('--seat-x',`${Math.max(20,Math.min(80,x/8.6))}%`);
-    sc.bubble.style.setProperty('--seat-y',`${y/5.2}%`);
-    sc.bubble.textContent = officePlain(message.text,110);
-  }
+  sc.counts.textContent = `${counts.working} busy · ${counts.waiting} wait · ${counts.idle} idle`;
 }
 
 function officePersona(name, snap) {
   if (name === 'coordinator') return 'lenny';
-  return snap?.workers?.find(w => w.name === name)?.persona?.base || name;
+  return snap?.workers?.find((w) => w.name === name)?.persona?.base || name;
 }
 
 function officeBuildReplay() {
-  const root = officeEl('div','office-replay');
-  root.setAttribute('role','group');
-  root.setAttribute('aria-label','Session replay');
-  const play = officeEl('button','btn btn-primary','Replay');
-  const live = officeEl('button','btn','Live');
+  const root = officeEl('div', 'office-replay');
+  root.setAttribute('role', 'group');
+  root.setAttribute('aria-label', 'Session replay');
+
+  const controls = officeEl('div', 'replay-controls');
+  const play = officeEl('button', 'btn btn-primary', 'Replay');
+  const live = officeEl('button', 'btn', 'Live');
   play.type = live.type = 'button';
   const speed = officeEl('select');
-  speed.setAttribute('aria-label','Playback speed');
-  for (const rate of [1,2,5,10]) {
-    const opt = officeEl('option','',`${rate}x`);
+  speed.setAttribute('aria-label', 'Playback speed');
+  for (const rate of [1, 2, 5, 10]) {
+    const opt = officeEl('option', '', `${rate}x`);
     opt.value = rate;
     speed.append(opt);
   }
   const scrub = officeEl('input');
   scrub.type = 'range';
   scrub.min = '0';
-  scrub.setAttribute('aria-label','Board message');
-  const readout = officeEl('output','num');
-  const ticker = officeEl('div','office-ticker');
-  office.replay = { play,live,speed,scrub,readout,ticker,index:-1,timer:0,board:[],snap:null,sessionId:null };
-  play.addEventListener('click',() => {
+  scrub.setAttribute('aria-label', 'Board message');
+  const readout = officeEl('output', 'num');
+  controls.append(play, speed, scrub, readout, live);
+
+  const ticker = officeEl('div', 'office-ticker');
+  const tickerWho = officeEl('span', 'ticker-who num', 'LIVE');
+  const tickerText = officeEl('span', 'ticker-text', 'Live floor — select any desk or press Replay.');
+  ticker.append(tickerWho, tickerText);
+
+  office.replay = {
+    play, live, speed, scrub, readout, ticker, tickerWho, tickerText,
+    index: -1, timer: 0, board: [], snap: null, sessionId: null,
+  };
+  play.addEventListener('click', () => {
     const r = office.replay;
     if (r.timer) officePauseReplay();
-    else if (r.index < 0 || r.index >= r.board.length-1) {
+    else if (r.index < 0 || r.index >= r.board.length - 1) {
       r.index = 0;
       officeAdvanceReplay();
     } else officeAdvanceReplay();
     officeRefreshFrame();
   });
-  live.addEventListener('click',() => { officePauseReplay(); office.replay.index = -1; officeUpdateReplay(office.replay.latest); });
-  scrub.addEventListener('input',() => { officePauseReplay(); office.replay.index = Number(scrub.value); officeRefreshFrame(); });
-  speed.addEventListener('change',() => { if (office.replay.timer) officeAdvanceReplay(); });
-  root.append(play,speed,scrub,readout,live,ticker);
+  live.addEventListener('click', () => {
+    officePauseReplay();
+    office.replay.index = -1;
+    officeUpdateReplay(office.replay.latest);
+  });
+  scrub.addEventListener('input', () => {
+    officePauseReplay();
+    office.replay.index = Number(scrub.value);
+    officeRefreshFrame();
+  });
+  speed.addEventListener('change', () => {
+    if (office.replay.timer) officeAdvanceReplay();
+  });
+  root.append(controls, ticker);
   return root;
 }
 
@@ -445,61 +585,118 @@ function officePauseReplay() {
 function officeAdvanceReplay() {
   const r = office.replay;
   officePauseReplay();
-  if (r.index >= r.board.length-1) return;
-  const delay = Date.parse(r.board[r.index+1].time) - Date.parse(r.board[r.index].time);
-  r.timer = setTimeout(() => { r.index++; officeAdvanceReplay(); officeRefreshFrame(); },
-    Math.max(100,Math.min(5000, delay || 1000)/Number(r.speed.value)));
+  if (r.index >= r.board.length - 1) return;
+  const delay = Date.parse(r.board[r.index + 1].time) - Date.parse(r.board[r.index].time);
+  r.timer = setTimeout(() => {
+    r.index++;
+    officeAdvanceReplay();
+    officeRefreshFrame();
+  }, Math.max(100, Math.min(5000, delay || 1000) / Number(r.speed.value)));
 }
 
 function officeRefreshFrame() {
   const r = office.replay;
-  const msg = r.board[r.index];
+  const msg = r.index >= 0 ? r.board[r.index] : null;
   const history = new Map();
-  const last = new Map();
-  for (let i=0;i<=r.index;i++) {
-    const m = r.board[i];
-    if (m.kind === 'brief') {
-      for (const name of m.mentions || []) history.set(name,'working');
+  const lastNoteByBase = new Map();
+
+  if (msg) {
+    for (let i = 0; i <= r.index; i++) {
+      const m = r.board[i];
+      if (m.kind === 'brief') {
+        for (const name of m.mentions || []) history.set(name, 'working');
+      }
+      history.set(m.agent, m.isDone ? 'done' : 'working');
+      const base = m.persona?.base || officePersona(m.agent, r.snap);
+      const note = extractPersonalNote(m.text);
+      if (note) lastNoteByBase.set(base, note);
     }
-    history.set(m.agent,m.isDone ? 'done' : 'working');
-    last.set(m.persona?.base || officePersona(m.agent,r.snap),m);
   }
+
   const statusByPersona = new Map();
-  for (const [name,status] of history) {
-    const id = officePersona(name,r.snap);
-    if (statusByPersona.get(id) !== 'working') statusByPersona.set(id,status);
+  for (const [name, status] of history) {
+    const id = officePersona(name, r.snap);
+    if (statusByPersona.get(id) !== 'working') statusByPersona.set(id, status);
   }
+
   for (const desk of office.desks.values()) {
-    updateDesk(desk,r.snap,r.snap?.workers || []);
+    updateDesk(desk, r.snap, r.snap?.workers || [], r.board);
     if (msg) {
       desk.state = statusByPersona.get(desk.id) || 'idle';
-      desk.status.textContent = desk.state;
-      desk.btn.className = `desk is-${desk.state}`;
-      desk.btn.querySelector('.status-dot').className = `status-dot is-${desk.state}`;
-      desk.ctxText.textContent = 'Context not recorded';
+      desk.status.textContent = OFFICE_STATE_LABEL[desk.state] || 'IDLE';
+      desk.btn.className = `desk is-${desk.state}${office.selectedId === desk.id ? ' is-selected' : ''}`;
+      desk.dot.className = `status-dot is-${desk.state}`;
+      desk.ctxText.textContent = 'Replay';
       desk.fill.style.width = '0%';
-      desk.say.textContent = officePlain(last.get(desk.id)?.text,90);
+      const replayNote = lastNoteByBase.get(desk.id) || '';
+      desk.personalNote = replayNote;
+      desk.say.textContent = replayNote ? `“${replayNote}”` : '';
     }
   }
-  let active=0;
+
+  let active = 0;
   for (const pod of OFFICE_PODS) {
     const el = office.pods.get(pod.key);
-    const count = pod.ids.filter(id => ['working','waiting'].includes(office.desks.get(id).state)).length;
-    active+=count;
-    el.classList.toggle('is-active',count>0);
+    const count = pod.ids.filter((id) => ['working', 'waiting'].includes(office.desks.get(id).state)).length;
+    active += count;
+    el.classList.toggle('is-active', count > 0);
     el._count.textContent = `${count}/${pod.ids.length} active`;
   }
-  office.metaEl.textContent = msg ? 'Status inferred from board posts' : r.snap?.hasSwarm ? `${active} active · ${office.desks.size} desks` : r.snap ? 'No swarm in this session' : 'Loading office';
+
+  office.metaEl.textContent = msg
+    ? 'Status inferred from board'
+    : r.snap?.hasSwarm
+      ? `${active} active · ${office.desks.size} desks`
+      : r.snap
+        ? 'No swarm in session'
+        : 'Loading office';
+
   r.play.textContent = r.timer ? 'Pause' : msg ? 'Play' : 'Replay';
   r.play.disabled = !r.board.length;
   r.live.disabled = !msg;
   r.scrub.disabled = !r.board.length;
-  r.scrub.max = Math.max(0,r.board.length-1);
-  r.scrub.value = msg ? r.index : Math.max(0,r.board.length-1);
+  r.scrub.max = Math.max(0, r.board.length - 1);
+  r.scrub.value = msg ? r.index : Math.max(0, r.board.length - 1);
   r.scrub.setAttribute('aria-valuetext', msg ? `Message ${msg.seq}` : 'Live');
-  r.readout.textContent = msg ? `#${msg.seq} · ${fmtTime(msg.time)}` : r.board.length ? `#${r.board[0].seq}–#${r.board.at(-1).seq}` : 'No history';
-  r.ticker.textContent = msg ? `${msg.persona?.displayName || msg.agent}: ${officePlain(msg.text,240)}` : '';
+  r.readout.textContent = msg
+    ? `#${msg.seq} · ${fmtTime(msg.time)}`
+    : r.board.length
+      ? `#${r.board[0].seq}–#${r.board.at(-1).seq}`
+      : 'No history';
+
+  if (msg) {
+    const speakerBase = msg.persona?.base || officePersona(msg.agent, r.snap);
+    const speakerName = msg.persona?.displayName || officeRosterInfo(r.snap, speakerBase).name;
+    const msgNote = extractPersonalNote(msg.text);
+    r.tickerWho.textContent = speakerName.toUpperCase();
+    r.tickerText.textContent = msgNote ? `“${msgNote}”` : officePlain(msg.text, 180);
+    r.tickerText.classList.toggle('is-personal', Boolean(msgNote));
+    if (OFFICE_SEAT_POS[speakerBase]) office.selectedId = speakerBase;
+  } else {
+    let latestLiveNote = '';
+    let latestSpeaker = '';
+    for (let i = r.board.length - 1; i >= 0; i--) {
+      const m = r.board[i];
+      const n = extractPersonalNote(m.text);
+      if (n) {
+        latestLiveNote = n;
+        latestSpeaker = m.persona?.displayName || officeRosterInfo(r.snap, officePersona(m.agent, r.snap)).name;
+        break;
+      }
+    }
+    if (latestLiveNote) {
+      r.tickerWho.textContent = latestSpeaker.toUpperCase();
+      r.tickerText.textContent = `“${latestLiveNote}”`;
+      r.tickerText.classList.add('is-personal');
+    } else {
+      r.tickerWho.textContent = 'LIVE';
+      r.tickerText.textContent = 'Live floor — select any desk or press Replay.';
+      r.tickerText.classList.remove('is-personal');
+    }
+  }
+
   officeRenderScene();
+  officeUpdateInspector();
 }
 
 function officeUpdateReplay(snap) {

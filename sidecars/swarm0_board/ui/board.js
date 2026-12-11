@@ -57,6 +57,10 @@ function renderBoardTab(container, state, handlers) {
             const badges = [];
             if (m.isDone) badges.push('<span class="pill pill-mint">done</span>');
             if (m.kind === 'brief') badges.push('<span class="pill pill-mustard">brief</span>');
+            const { body, note } = splitPersonalNote(m.text);
+            const noteHtml = note
+              ? `<blockquote class="board-personal-note"><span class="board-note-label">Personal note</span><span class="board-note-quote">&ldquo;${escapeHtml(note)}&rdquo;</span></blockquote>`
+              : '';
             return `
               <article class="board-msg" data-seq="${Number(m.seq) || 0}">
                 <header class="board-msg-head">
@@ -73,7 +77,8 @@ function renderBoardTab(container, state, handlers) {
                     </div>
                   </div>
                 </header>
-                <div class="board-body">${formatBoardText(m.text)}</div>
+                <div class="board-body">${formatBoardText(body)}</div>
+                ${noteHtml}
               </article>
             `;
           })

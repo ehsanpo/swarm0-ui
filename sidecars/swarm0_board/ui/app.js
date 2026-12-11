@@ -155,7 +155,7 @@ function renderSessionSelector() {
     .map((s) => {
       const title = s.swarmTitle || s.title || s.id.slice(0, 8);
       const tag = s.hasSwarm ? ` [${s.activeWorkers}/${s.totalWorkers}]` : '';
-      const cur = s.id === state.currentSessionId ? 'â˜… ' : '';
+      const cur = s.id === state.currentSessionId ? '\u2605 ' : '';
       const selected = s.id === state.selectedSessionId ? ' selected' : '';
       const label = `${cur}${title}${tag}`;
       return `<option value="${s.id.replace(/"/g, '&quot;')}"${selected}>${label.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</option>`;
@@ -457,7 +457,7 @@ const memoryHandlers = {
     mem.addingFile = false;
     mem.newFileName = '';
     mem.selectedFile = fileName;
-    mem.content = `# ${mem.selectedAgent} â€” ${fileName.replace(/\.md$/, '')}\n\n`;
+    mem.content = `# ${mem.selectedAgent} \u2014 ${fileName.replace(/\.md$/, '')}\n\n`;
     mem.savedContent = '';
     mem.updatedAt = null;
     mem.dirty = true;

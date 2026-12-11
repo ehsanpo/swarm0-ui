@@ -29,6 +29,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const UI_FILE_RE = /^[\w-]+\.js$/;
 const AVATAR_FILE_RE = /^[a-z0-9_-]+\.png$/;
 const MASCOT_FILE_RE = /^[a-z0-9_-]+\.webp$/;
+const OFFICE_SPRITE_RE = /^[a-z0-9_-]+\.(png|webp|gif)$/;
 
 /**
  * @param {number} status
@@ -125,6 +126,25 @@ app.api(
     }
     return new Response(readFileSync(file), {
       contentType: 'image/webp',
+      headers: { 'Cache-Control': 'public, max-age=3600' },
+    });
+  },
+  'GET',
+);
+
+app.api(
+  '/office-sprite',
+  (data) => {
+    const name = typeof data?.name === 'string' ? data.name : '';
+    const match = OFFICE_SPRITE_RE.exec(name);
+    const file = join(__dirname, 'assets', 'office-sprites', name);
+    if (!match || !existsSync(file)) {
+      return new Response('not found', { status: 404, contentType: 'text/plain; charset=utf-8' });
+    }
+    const ext = match[1];
+    const contentType = ext === 'webp' ? 'image/webp' : ext === 'gif' ? 'image/gif' : 'image/png';
+    return new Response(readFileSync(file), {
+      contentType,
       headers: { 'Cache-Control': 'public, max-age=3600' },
     });
   },

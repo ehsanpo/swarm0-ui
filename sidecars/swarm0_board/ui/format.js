@@ -76,6 +76,54 @@ function formatBoardText(rawText) {
   return withCode.replace(/(^|[\s([{"'])(@[a-zA-Z0-9_-]+)/g, '$1<span class="mention">$2</span>');
 }
 
+const PERSONAL_NOTE_LINE_RE =
+  /^\s*(?:[-*•>]\s*)?(?:\*{1,2}|_{1,2})?(?:personal\s+note(?:\s*\([^)\n]{1,40}\)|\s*[—–-]\s*[^:\n]{1,30})?|[A-Za-z][A-Za-z0-9_-]{1,24}(?:'s|’s)\s+(?:personal\s+)?note|note\s+from\s+[A-Za-z][A-Za-z0-9_-]{1,24})(?:\*{1,2}|_{1,2})?\s*:\s*(?:\*{1,2}|_{1,2})?\s*(.+?)\s*$/i;
+
+function cleanPersonalNote(raw) {
+  let s = String(raw || '').trim();
+  s = s.replace(/^\*{1,2}|\*{1,2}$/g, '').replace(/^_{1,2}|_{1,2}$/g, '').trim();
+  s = s.replace(/^["“'‘]+|["”'’]+$/g, '').trim();
+  s = s.replace(/\s+/g, ' ');
+  return s.length >= 4 ? s : '';
+}
+
+function splitPersonalNote(text) {
+  const raw = String(text || '');
+  if (!raw) return { body: '', note: '' };
+  const lines = raw.split(/\r?\n/);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const match = lines[i].match(PERSONAL_NOTE_LINE_RE);
+    if (!match) continue;
+    const note = cleanPersonalNote(match[1]);
+    if (!note) continue;
+    const remaining = lines.slice(0, i).concat(lines.slice(i + 1)).join('\n').trim();
+    return { body: remaining || raw, note };
+  }
+  return { body: raw, note: '' };
+}
+
+function extractPersonalNote(text) {
+  return splitPersonalNote(text).note;
+}
+
+function latestPersonalNoteFor(board, agentName, baseId, maxIndex = -1) {
+  if (!Array.isArray(board) || !board.length) return '';
+  const start = maxIndex >= 0 ? Math.min(maxIndex, board.length - 1) : board.length - 1;
+  let fallback = '';
+  for (let i = start; i >= 0; i--) {
+    const m = board[i];
+    if (!m?.text || m.kind === 'brief') continue;
+    const exact = agentName && m.agent === agentName;
+    const sameBase = baseId && ((m.persona?.base || m.agent) === baseId);
+    if (!exact && !sameBase) continue;
+    const note = extractPersonalNote(m.text);
+    if (!note) continue;
+    if (exact) return note;
+    if (!fallback) fallback = note;
+  }
+  return fallback;
+}
+
 function compactionLevelMeta(level) {
   switch (level) {
     case 'compact-now':

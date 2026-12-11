@@ -113,7 +113,7 @@ function renderDrawerBody(detailState) {
   `;
 }
 
-function renderWorkerCard(worker, isExpanded, detailState) {
+function renderWorkerCard(worker, isExpanded, detailState, personalNote = '') {
   const m = worker.metrics || {};
   const persona = worker.persona || {};
   const displayName = persona.displayName || worker.name;
@@ -127,6 +127,9 @@ function renderWorkerCard(worker, isExpanded, detailState) {
   const cacheCls = cachePct >= 75 ? 'is-good' : cachePct >= 40 ? '' : 'is-warn';
   const modelLabel = m.modelName || m.model || worker.model || 'unknown';
   const drawerId = `drawer-${escapeHtml(worker.conversationId || worker.name)}`;
+  const noteHtml = personalNote
+    ? `<div class="agent-personal-note" title="${escapeHtml(personalNote)}">&ldquo;${escapeHtml(personalNote)}&rdquo;</div>`
+    : '';
 
   return `
     <article class="agent-card${isExpanded ? ' is-expanded' : ''}" data-worker-id="${escapeHtml(worker.conversationId)}">
@@ -163,13 +166,14 @@ function renderWorkerCard(worker, isExpanded, detailState) {
           <span class="metric-pair"><span class="metric-k">Turns</span><span class="metric-v num">${Number(m.turns) || 0}</span></span>
           <span class="metric-pair"><span class="metric-k">Tools</span><span class="metric-v num">${Number(m.toolCalls) || 0}</span></span>
         </div>
+        ${noteHtml}
       </button>
       ${isExpanded ? `<div id="${drawerId}" class="agent-drawer">${renderDrawerBody(detailState)}</div>` : ''}
     </article>
   `;
 }
 
-function renderRosterView(roster, workers) {
+function renderRosterView(roster, workers, board) {
   if (!roster.length) {
     return '<div class="empty-box"><div class="empty-title">No SWARM0 roster found</div><div class="empty-sub">Roster personas load from ~/.swarm0/agents.</div></div>';
   }
@@ -186,6 +190,10 @@ function renderRosterView(roster, workers) {
       const pill = count > 0
         ? `<span class="pill pill-mint num">${count} active</span>`
         : '<span class="pill pill-stone">Standby</span>';
+      const note = latestPersonalNoteFor(board, '', p.id);
+      const noteHtml = note
+        ? `<div class="agent-personal-note" title="${escapeHtml(note)}">&ldquo;${escapeHtml(note)}&rdquo;</div>`
+        : '';
       return `
         <article class="roster-card">
           ${renderAvatar(p.avatarUrl, p.name, '', count > 0 ? 'running' : 'stopped')}
@@ -196,6 +204,7 @@ function renderRosterView(roster, workers) {
             </div>
             <div class="roster-role">${escapeHtml(p.role)}</div>
             ${p.tagline ? `<div class="roster-tagline">${escapeHtml(p.tagline)}</div>` : ''}
+            ${noteHtml}
           </div>
         </article>
       `;
@@ -223,9 +232,10 @@ function renderAgentsTab(container, state, handlers) {
     </div>
   `;
 
+  const board = Array.isArray(snapshot?.board) ? snapshot.board : [];
   let bodyHtml = '';
   if (filter === 'roster') {
-    bodyHtml = renderRosterView(roster, workers);
+    bodyHtml = renderRosterView(roster, workers, board);
   } else if (!snapshot) {
     bodyHtml = '<div class="empty-box"><div class="empty-title">Loading swarm agents…</div><div class="empty-sub">Reading live transcripts and context metrics.</div></div>';
   } else if (!list.length) {
@@ -238,7 +248,8 @@ function renderAgentsTab(container, state, handlers) {
       .map((w) => {
         const isExpanded = state.expandedWorkerId === w.conversationId;
         const detailState = state.agentDetails.get(w.conversationId);
-        return renderWorkerCard(w, isExpanded, detailState);
+        const personalNote = latestPersonalNoteFor(board, w.name, w.persona?.base);
+        return renderWorkerCard(w, isExpanded, detailState, personalNote);
       })
       .join('')}</div>`;
   }
