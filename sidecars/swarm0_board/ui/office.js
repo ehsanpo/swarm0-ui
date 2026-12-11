@@ -26,20 +26,26 @@ const OFFICE_STATE_LABEL = {
   idle: 'IDLE',
 };
 
-/* 2D pixel-art floor coordinates in 416x320 room units */
-const OFFICE_STAGE_W = 416;
-const OFFICE_STAGE_H = 320;
-const OFFICE_SEAT_POS = {
-  lenny: [208, 102],
-  martin: [60, 184],
-  rebecca: [158, 184],
-  ida: [258, 184],
-  luong: [356, 184],
-  jony: [48, 268],
-  andreas: [128, 268],
-  david: [208, 268],
-  fredrik: [288, 268],
-  esi: [368, 268],
+/* 2D multi-room pixel-art floor coordinates in 448x416 room units */
+const OFFICE_STAGE_W = 448;
+const OFFICE_STAGE_H = 416;
+const OFFICE_FACING_FRAME = {
+  down: 7,
+  up: 1,
+  right: 5,
+  left: 3,
+};
+const OFFICE_SEATS = {
+  martin:  { x: 76,  y: 88,  facing: 'down',  chair: 'chair-down.png',       desk: 'desk-tan.png',         prop: 'mon-wide-back.png',       screenMode: 'back' },
+  rebecca: { x: 162, y: 88,  facing: 'down',  chair: 'chair-down.png',       desk: 'desk-tan.png',         prop: 'mon-wide-back.png',       screenMode: 'back' },
+  ida:     { x: 76,  y: 186, facing: 'up',    chair: 'chair-up.png',         desk: 'desk-tan.png',         prop: 'prop-ida.png',            screenMode: 'front' },
+  luong:   { x: 162, y: 186, facing: 'up',    chair: 'chair-up.png',         desk: 'desk-tan.png',         prop: 'mon-wide-front.png',      screenMode: 'front' },
+  jony:    { x: 282, y: 88,  facing: 'down',  chair: 'chair-down.png',       desk: 'desk-dark.png',        prop: 'mon-dual-back.png',       screenMode: 'back' },
+  andreas: { x: 368, y: 88,  facing: 'down',  chair: 'chair-down.png',       desk: 'desk-dark.png',        prop: 'mon-dual-back.png',       screenMode: 'back' },
+  david:   { x: 282, y: 186, facing: 'up',    chair: 'chair-up.png',         desk: 'desk-dark.png',        prop: 'prop-david.png',          screenMode: 'front' },
+  lenny:   { x: 134, y: 344, facing: 'right', chair: 'chair-exec-right.png', desk: 'desk-l-tan-right.png', prop: 'mon-side-left.png',       screenMode: 'side-left' },
+  fredrik: { x: 302, y: 344, facing: 'left',  chair: 'chair-exec-left.png',  desk: 'desk-l-dark-left.png', prop: 'mon-dual-side-right.png', screenMode: 'side-right' },
+  esi:     { x: 386, y: 344, facing: 'up',    chair: 'chair-up.png',         desk: 'desk-dark.png',        prop: 'prop-esi.png',            screenMode: 'front' },
 };
 
 const OFFICE_DIRECTION_ORDER = [5, 8, 7, 6, 3, 0, 1, 2];
@@ -413,8 +419,10 @@ function officeBuildScene(floor) {
   scene.append(svg);
 
   const zoneDesign = officeEl('span', 'px-zone px-zone-design', 'DESIGN POD');
-  const zoneEng = officeEl('span', 'px-zone px-zone-eng', 'ENGINEERING & SECURITY');
-  scene.append(zoneDesign, zoneEng);
+  const zoneEng = officeEl('span', 'px-zone px-zone-eng', 'ENGINEERING');
+  const zoneCmd = officeEl('span', 'px-zone px-zone-cmd', 'COMMAND OFFICE');
+  const zoneSec = officeEl('span', 'px-zone px-zone-sec', 'SECURITY & OPS');
+  scene.append(zoneDesign, zoneEng, zoneCmd, zoneSec);
 
   const counts = officeEl('div', 'px-counts num');
   scene.append(counts);
@@ -424,26 +432,29 @@ function officeBuildScene(floor) {
 }
 
 function createSceneSeat(id, d) {
-  const [x, y] = OFFICE_SEAT_POS[id];
+  const cfg = OFFICE_SEATS[id];
   const isCmd = id === 'lenny';
-  const btn = officeEl('button', `px-seat${isCmd ? ' is-command' : ''}`);
+  const isCorner = cfg.facing === 'right' || cfg.facing === 'left';
+  const btn = officeEl('button', `px-seat${isCmd ? ' is-command' : ''}${isCorner ? ' is-corner' : ''}`);
   btn.type = 'button';
   btn.dataset.seat = id;
+  btn.dataset.facing = cfg.facing;
+  btn.dataset.screen = cfg.screenMode;
   btn.dataset.state = 'idle';
-  btn.style.setProperty('--seat-x', `${(x / OFFICE_STAGE_W) * 100}%`);
-  btn.style.setProperty('--seat-y', `${(y / OFFICE_STAGE_H) * 100}%`);
+  btn.style.setProperty('--seat-x', `${(cfg.x / OFFICE_STAGE_W) * 100}%`);
+  btn.style.setProperty('--seat-y', `${(cfg.y / OFFICE_STAGE_H) * 100}%`);
 
   const ring = officeEl('span', 'px-ring');
   ring.setAttribute('aria-hidden', 'true');
 
-  const chair = officeSpriteImg(isCmd ? 'chair-command.png' : 'chair.png', 'px-chair');
+  const chair = officeSpriteImg(cfg.chair, 'px-chair');
   const mascot = officeEl('span', 'px-mascot');
 
   const furniture = officeEl('span', 'px-furniture');
   furniture.setAttribute('aria-hidden', 'true');
-  const deskImg = officeSpriteImg(isCmd ? 'desk-command.png' : 'desk.png', 'px-desk-img');
+  const deskImg = officeSpriteImg(cfg.desk, 'px-desk-img');
   const monitorWrap = officeEl('span', 'px-monitor-wrap');
-  const monitorImg = officeSpriteImg('monitor.png', 'px-monitor-img');
+  const monitorImg = officeSpriteImg(cfg.prop, 'px-monitor-img');
   const screenGlow = officeEl('span', 'px-screen-glow');
   monitorWrap.append(monitorImg, screenGlow);
   furniture.append(deskImg, monitorWrap);
@@ -464,7 +475,18 @@ function createSceneSeat(id, d) {
     }
   });
 
-  return { btn, mascot, badge };
+  return { btn, mascot, badge, cfg };
+}
+
+function officeRoutePoints(targetId) {
+  const lenny = OFFICE_SEATS.lenny;
+  const target = OFFICE_SEATS[targetId];
+  const hallX = 232;
+  if (targetId === 'fredrik' || targetId === 'esi') {
+    return `${lenny.x + 28},${lenny.y - 2} ${hallX},${lenny.y - 2} ${hallX},304 ${target.x},304 ${target.x},${target.y - 16}`;
+  }
+  const laneY = target.y < 140 ? 120 : 228;
+  return `${lenny.x + 28},${lenny.y - 2} ${hallX},${lenny.y - 2} ${hallX},${laneY} ${target.x},${laneY} ${target.x},${target.y}`;
 }
 
 function officeRenderScene() {
@@ -474,10 +496,10 @@ function officeRenderScene() {
   const replay = office.replay;
   const message = replay?.index >= 0 ? replay.board[replay.index] : null;
   const targets = new Set((message?.mentions || []).map((name) => officePersona(name, replay.snap)));
-  const [lx, ly] = OFFICE_SEAT_POS.lenny;
   let lines = '';
 
   for (const [id, d] of office.desks) {
+    if (!OFFICE_SEATS[id]) continue;
     if (!sc.seats.has(id)) {
       const seat = createSceneSeat(id, d);
       sc.scene.append(seat.btn);
@@ -490,9 +512,12 @@ function officeRenderScene() {
     seat.btn.dataset.state = d.state;
     seat.btn.classList.toggle('is-selected', office.selectedId === id);
 
-    const sprite = d.state === 'working' && !officeMotion.matches ? d.react : d.dir;
+    const isWorkingAnim = d.state === 'working' && !officeMotion.matches;
+    const sprite = isWorkingAnim ? d.react : d.dir;
     seat.mascot.style.backgroundImage = sprite.style.backgroundImage;
-    seat.mascot.style.backgroundPosition = sprite.style.backgroundPosition;
+    seat.mascot.style.backgroundPosition = isWorkingAnim
+      ? sprite.style.backgroundPosition
+      : officeFramePos(OFFICE_FACING_FRAME[seat.cfg.facing] ?? 4);
     seat.mascot.textContent = d.dir.style.backgroundImage ? '' : d.name.textContent.slice(0, 2);
 
     const shortName = officeShortName(d.name.textContent);
@@ -503,9 +528,7 @@ function officeRenderScene() {
 
     const isLit = id !== 'lenny' && (d.state === 'working' || (message && targets.has(id)));
     if (isLit) {
-      const [sx, sy] = OFFICE_SEAT_POS[id];
-      const midY = sy > 220 ? 142 : 140;
-      const pts = `${lx},${ly + 8} ${lx},${midY} ${sx},${midY} ${sx},${sy - 14}`;
+      const pts = officeRoutePoints(id);
       lines += `<polyline class="dispatch-glow" points="${pts}"/><polyline class="dispatch-line" points="${pts}"/>`;
     }
   }
@@ -671,7 +694,7 @@ function officeRefreshFrame() {
     r.tickerWho.textContent = speakerName.toUpperCase();
     r.tickerText.textContent = msgNote ? `“${msgNote}”` : officePlain(msg.text, 180);
     r.tickerText.classList.toggle('is-personal', Boolean(msgNote));
-    if (OFFICE_SEAT_POS[speakerBase]) office.selectedId = speakerBase;
+    if (OFFICE_SEATS[speakerBase]) office.selectedId = speakerBase;
   } else {
     let latestLiveNote = '';
     let latestSpeaker = '';

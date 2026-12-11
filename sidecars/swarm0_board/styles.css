@@ -6,7 +6,7 @@
   --card: #263638;
   --elevated: #30464a;
   --ink: #f7eedb;
-  --muted: #c0cbc1;
+  --muted: #c8d4cc;
   --rule: rgba(247, 238, 219, 0.26);
   --rule-strong: rgba(247, 238, 219, 0.50);
   --track: rgba(247, 238, 219, 0.14);
@@ -20,15 +20,17 @@
   --signal-bg: rgba(177, 219, 208, 0.14);
   --gold: #efbe68;
   --on-gold: #192f32;
+  --on-mint: #0d1d16;
+  --active-tab: var(--gold);
 
   --mint: #8fd9a8;
   --mint-bg: rgba(143, 217, 168, 0.14);
   --mustard: #efbe68;
   --mustard-bg: rgba(239, 190, 104, 0.14);
-  --tomato: #f58a76;
-  --tomato-bg: rgba(245, 138, 118, 0.14);
-  --stone: #a9b6b0;
-  --stone-bg: rgba(169, 182, 176, 0.14);
+  --tomato: #ff9e8a;
+  --tomato-bg: rgba(255, 158, 138, 0.12);
+  --stone: #c2cfc9;
+  --stone-bg: rgba(194, 207, 201, 0.14);
   --pink: var(--signal);
   --pink-bg: var(--signal-bg);
 
@@ -45,7 +47,7 @@
   --card: #fff9eb;
   --elevated: #ebe3cb;
   --ink: #192f32;
-  --muted: #435b5b;
+  --muted: #3a5253;
   --rule: rgba(25, 47, 50, 0.30);
   --rule-strong: rgba(25, 47, 50, 0.55);
   --track: rgba(25, 47, 50, 0.12);
@@ -55,17 +57,19 @@
   --board: #a8d7ec;
   --shadow-ink: #192f32;
 
-  --signal: #215b54;
-  --signal-bg: rgba(33, 91, 84, 0.12);
+  --signal: #1d544d;
+  --signal-bg: rgba(29, 84, 77, 0.11);
+  --on-mint: #fff9eb;
+  --active-tab: var(--signal);
 
-  --mint: #17663f;
-  --mint-bg: rgba(23, 102, 63, 0.11);
-  --mustard: #7d5400;
-  --mustard-bg: rgba(125, 84, 0, 0.12);
-  --tomato: #b3301a;
-  --tomato-bg: rgba(179, 48, 26, 0.10);
-  --stone: #4d5a58;
-  --stone-bg: rgba(77, 90, 88, 0.12);
+  --mint: #16613b;
+  --mint-bg: rgba(22, 97, 59, 0.11);
+  --mustard: #744c00;
+  --mustard-bg: rgba(116, 76, 0, 0.11);
+  --tomato: #a82b17;
+  --tomato-bg: rgba(168, 43, 23, 0.10);
+  --stone: #384947;
+  --stone-bg: rgba(56, 73, 71, 0.11);
 
   --focus-ring: #215b54;
 }
@@ -569,6 +573,7 @@ textarea {
   border: 1.5px solid var(--rule);
   border-radius: var(--radius);
   background: var(--card);
+  color: var(--ink);
   overflow: hidden;
   min-width: 0;
 }
@@ -793,6 +798,7 @@ textarea {
   border: 1.5px solid var(--rule);
   border-radius: var(--radius-sm);
   background: var(--card);
+  color: var(--ink);
 }
 
 .mini-stat-label {
@@ -897,6 +903,7 @@ textarea {
   border: 1.5px solid var(--rule);
   border-radius: var(--radius);
   background: var(--card);
+  color: var(--ink);
   min-width: 0;
 }
 
@@ -1039,6 +1046,7 @@ textarea {
   border: 1.5px solid var(--rule);
   border-radius: var(--radius);
   background: var(--card);
+  color: var(--ink);
   min-width: 0;
 }
 
@@ -1124,6 +1132,7 @@ textarea {
   border: 1.5px solid var(--rule);
   border-radius: var(--radius);
   background: var(--card);
+  color: var(--ink);
   min-width: 0;
 }
 
@@ -1156,6 +1165,7 @@ textarea {
   border: 1.5px solid var(--rule);
   border-radius: var(--radius);
   background: var(--card);
+  color: var(--ink);
   padding: 10px;
   margin-bottom: 10px;
   min-width: 0;
@@ -1700,18 +1710,14 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
   min-width: 0;
 }
 
-/* 2D Pixel-Art Office Stage (416x320 aspect, visible at 340px+ sidebar & wide pane) */
+/* 2D Multi-Room Pixel-Art Office Stage (448x416 aspect, crisp in 360px-440px sidebar & wide pane) */
 .px-office {
   position: relative;
   width: 100%;
-  max-width: 490px;
+  max-width: 480px;
   margin-inline: auto;
-  aspect-ratio: 416 / 320;
+  aspect-ratio: 448 / 416;
   background-color: #2f3538;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
-  background-size: 7.7% 10%;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   overflow: hidden;
@@ -1739,7 +1745,7 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
   stroke: var(--mint);
   stroke-width: 5;
   fill: none;
-  opacity: 0.25;
+  opacity: 0.28;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -1759,44 +1765,46 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
 
 .px-zone {
   position: absolute;
-  left: 8px;
   font-family: var(--font-mono);
   font-size: 8px;
   font-weight: 800;
-  letter-spacing: 0.12em;
-  color: rgba(247, 238, 219, 0.72);
-  background: rgba(18, 26, 28, 0.72);
+  letter-spacing: 0.1em;
+  color: #f7eedb;
+  background: rgba(18, 26, 28, 0.86);
+  border: 1px solid rgba(247, 238, 219, 0.24);
   padding: 1px 5px;
   border-radius: 2px;
   pointer-events: none;
   z-index: 1;
 }
-.px-zone-design { top: 40%; }
-.px-zone-eng { top: 68%; }
+.px-zone-design { left: 4%; top: 1px; }
+.px-zone-eng { left: 40%; top: 1px; }
+.px-zone-cmd { left: 4%; top: 58.2%; }
+.px-zone-sec { right: 4%; top: 58.2%; }
 
 .px-counts {
   position: absolute;
-  top: 5px;
+  top: 4px;
   right: 5px;
-  padding: 2px 6px;
+  padding: 1px 6px;
   color: #f7eedb;
-  background: rgba(18, 26, 28, 0.86);
-  border: 1px solid rgba(247, 238, 219, 0.28);
+  background: rgba(18, 26, 28, 0.9);
+  border: 1px solid rgba(247, 238, 219, 0.32);
   border-radius: var(--radius-sm);
   font-size: 9px;
   line-height: 1.35;
   pointer-events: none;
-  z-index: 5;
+  z-index: 6;
 }
 
-/* Workstation seat: chair + mascot cleanly BEHIND-LEFT, desk + monitor cleanly IN FRONT-RIGHT */
+/* Oriented workstation seats (down / up / right / left) with physically accurate z-order */
 .px-seat {
   position: absolute;
   left: var(--seat-x);
   top: var(--seat-y);
   transform: translate(-50%, -50%);
-  width: 18.5%;
-  height: 24%;
+  width: 17.5%;
+  height: 18.5%;
   padding: 0;
   border: 0;
   background: transparent;
@@ -1804,19 +1812,28 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
   z-index: 2;
   transition: opacity 150ms ease;
 }
-.px-seat.is-command {
-  width: 23%;
-  height: 26%;
+.px-seat.is-corner {
+  width: 21%;
+  height: 21%;
 }
-.px-seat[data-state="idle"] {
-  opacity: 0.65;
+.px-seat[data-state="idle"] .px-chair,
+.px-seat[data-state="idle"] .px-mascot,
+.px-seat[data-state="idle"] .px-furniture {
+  opacity: 0.82;
 }
 .px-seat[data-state="working"] {
   z-index: 3;
 }
 .px-seat.is-selected,
 .px-seat:is(:hover, :focus-visible) {
-  z-index: 4;
+  z-index: 5;
+}
+.px-seat.is-selected .px-chair,
+.px-seat.is-selected .px-mascot,
+.px-seat.is-selected .px-furniture,
+.px-seat:hover .px-chair,
+.px-seat:hover .px-mascot,
+.px-seat:hover .px-furniture {
   opacity: 1;
 }
 
@@ -1831,18 +1848,18 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
 }
 .px-seat[data-state="working"] .px-ring {
   border-color: var(--mint);
-  background: rgba(143, 217, 168, 0.18);
+  background: rgba(143, 217, 168, 0.2);
   box-shadow: 0 0 10px rgba(143, 217, 168, 0.5);
   animation: px-ring-pulse 1.8s ease-in-out infinite;
 }
 .px-seat[data-state="waiting"] .px-ring {
   border-color: var(--gold);
-  background: rgba(239, 190, 104, 0.16);
+  background: rgba(239, 190, 104, 0.18);
   box-shadow: 0 0 8px rgba(239, 190, 104, 0.35);
 }
 .px-seat[data-state="done"] .px-ring {
   border-color: var(--signal);
-  opacity: 0.65;
+  opacity: 0.7;
 }
 .px-seat.is-selected .px-ring {
   outline: 1.5px solid #f7eedb;
@@ -1850,33 +1867,24 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
 }
 @keyframes px-ring-pulse {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.52; }
+  50% { opacity: 0.55; }
 }
 
-.px-chair {
-  position: absolute;
-  top: 2%;
-  left: 16%;
-  width: 38%;
-  height: 44%;
+.px-chair,
+.px-desk-img,
+.px-monitor-img {
   object-fit: contain;
   image-rendering: pixelated;
   pointer-events: none;
-  z-index: 1;
 }
 
 .px-mascot {
   position: absolute;
-  top: -4%;
-  left: 8%;
-  width: 48%;
-  aspect-ratio: 1;
   display: grid;
   place-items: center;
   background-position: 50% 50%;
   background-size: 300% 300%;
   background-repeat: no-repeat;
-  z-index: 2;
   pointer-events: none;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
 }
@@ -1892,12 +1900,7 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
 
 .px-furniture {
   position: absolute;
-  left: 4%;
-  right: 4%;
-  bottom: 18%;
-  height: 46%;
   pointer-events: none;
-  z-index: 3;
 }
 .px-furniture.sprite-fallback-active {
   background: var(--elevated);
@@ -1906,58 +1909,186 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
 }
 .px-desk-img {
   position: absolute;
-  left: 0;
-  bottom: 0;
+  inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  image-rendering: pixelated;
 }
-/* Monitor placed cleanly on front-right of desk, never covered by mascot */
 .px-monitor-wrap {
   position: absolute;
-  right: 4%;
-  bottom: 34%;
-  width: 40%;
-  height: 82%;
-  z-index: 4;
+  pointer-events: none;
 }
 .px-monitor-img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  image-rendering: pixelated;
   transition: filter 150ms ease;
 }
 .px-seat[data-state="idle"] .px-monitor-img {
-  filter: brightness(0.45) saturate(0.2);
+  filter: brightness(0.76) saturate(0.55);
 }
 .px-seat[data-state="working"] .px-monitor-img {
-  filter: brightness(1.18) drop-shadow(0 0 4px var(--mint));
+  filter: brightness(1.16) drop-shadow(0 0 3px var(--mint));
 }
 .px-seat[data-state="waiting"] .px-monitor-img {
-  filter: brightness(1.08) drop-shadow(0 0 3px var(--gold));
+  filter: brightness(1.06) drop-shadow(0 0 3px var(--gold));
 }
+
+/* Orientation 1: Facing DOWN (chair & mascot behind desk, desk in front, monitor BACK faces viewer) */
+.px-seat[data-facing="down"] .px-chair {
+  position: absolute;
+  top: 0%;
+  left: 33%;
+  width: 34%;
+  height: 44%;
+  z-index: 1;
+}
+.px-seat[data-facing="down"] .px-mascot {
+  top: -2%;
+  left: 27%;
+  width: 46%;
+  aspect-ratio: 1;
+  z-index: 2;
+}
+.px-seat[data-facing="down"] .px-furniture {
+  left: 4%;
+  right: 4%;
+  bottom: 14%;
+  height: 48%;
+  z-index: 3;
+}
+.px-seat[data-facing="down"] .px-monitor-wrap {
+  left: 10%;
+  right: 10%;
+  bottom: 24%;
+  height: 76%;
+  z-index: 4;
+}
+
+/* Orientation 2: Facing UP (desk against cubicle at top, monitor FRONT faces down toward agent, mascot & chair below) */
+.px-seat[data-facing="up"] .px-furniture {
+  left: 4%;
+  right: 4%;
+  top: 2%;
+  height: 46%;
+  z-index: 1;
+}
+.px-seat[data-facing="up"] .px-monitor-wrap {
+  left: 6%;
+  right: 6%;
+  top: -6%;
+  height: 68%;
+  z-index: 2;
+}
+.px-seat[data-facing="up"] .px-mascot {
+  bottom: 18%;
+  left: 27%;
+  width: 46%;
+  aspect-ratio: 1;
+  z-index: 3;
+}
+.px-seat[data-facing="up"] .px-chair {
+  position: absolute;
+  bottom: 8%;
+  left: 33%;
+  width: 34%;
+  height: 40%;
+  z-index: 2;
+  opacity: 0.95;
+}
+
+/* Orientation 3: Facing RIGHT (Lenny's Corner L-Desk on right, executive chair & mascot on left facing right) */
+.px-seat[data-facing="right"] .px-furniture {
+  right: 2%;
+  top: 4%;
+  width: 64%;
+  height: 78%;
+  z-index: 2;
+}
+.px-seat[data-facing="right"] .px-monitor-wrap {
+  right: 8%;
+  top: 12%;
+  width: 42%;
+  height: 36%;
+  z-index: 3;
+}
+.px-seat[data-facing="right"] .px-chair {
+  position: absolute;
+  left: 8%;
+  top: 18%;
+  width: 28%;
+  height: 44%;
+  z-index: 1;
+}
+.px-seat[data-facing="right"] .px-mascot {
+  left: 4%;
+  top: 14%;
+  width: 42%;
+  aspect-ratio: 1;
+  z-index: 3;
+}
+
+/* Orientation 4: Facing LEFT (Fredrik's Corner L-Desk on left, executive chair & mascot on right facing left) */
+.px-seat[data-facing="left"] .px-furniture {
+  left: 2%;
+  top: 4%;
+  width: 64%;
+  height: 78%;
+  z-index: 2;
+}
+.px-seat[data-facing="left"] .px-monitor-wrap {
+  left: 4%;
+  top: 8%;
+  width: 44%;
+  height: 54%;
+  z-index: 3;
+}
+.px-seat[data-facing="left"] .px-chair {
+  position: absolute;
+  right: 8%;
+  top: 18%;
+  width: 28%;
+  height: 44%;
+  z-index: 1;
+}
+.px-seat[data-facing="left"] .px-mascot {
+  right: 4%;
+  top: 14%;
+  width: 42%;
+  aspect-ratio: 1;
+  z-index: 3;
+}
+
+/* Screen glow: front/sideways screens glow toward the seated agent; monitor backs cast only a soft desk reflection */
 .px-screen-glow {
   position: absolute;
-  left: 14%;
-  right: 14%;
-  top: 12%;
-  height: 44%;
-  border-radius: 1px;
+  left: 16%;
+  right: 16%;
+  top: 22%;
+  height: 36%;
+  border-radius: 2px;
   background: transparent;
+  pointer-events: none;
   transition: background 150ms ease, box-shadow 150ms ease;
 }
-.px-seat[data-state="working"] .px-screen-glow {
-  background: rgba(143, 217, 168, 0.72);
+.px-seat[data-screen="back"] .px-screen-glow {
+  top: -12%;
+  left: 22%;
+  right: 22%;
+  height: 16%;
+  border-radius: 50%;
+}
+.px-seat[data-state="working"][data-screen="front"] .px-screen-glow,
+.px-seat[data-state="working"][data-screen="side-left"] .px-screen-glow,
+.px-seat[data-state="working"][data-screen="side-right"] .px-screen-glow {
+  background: rgba(143, 217, 168, 0.42);
   box-shadow: 0 0 7px var(--mint);
 }
-.px-seat[data-state="waiting"] .px-screen-glow {
-  background: rgba(239, 190, 104, 0.68);
-  box-shadow: 0 0 5px var(--gold);
+.px-seat[data-state="working"][data-screen="back"] .px-screen-glow {
+  background: rgba(143, 217, 168, 0.34);
+  box-shadow: 0 -2px 6px var(--mint);
 }
-.px-seat[data-state="idle"] .px-screen-glow {
-  background: rgba(12, 20, 21, 0.72);
+.px-seat[data-state="waiting"] .px-screen-glow {
+  background: rgba(239, 190, 104, 0.35);
+  box-shadow: 0 0 5px var(--gold);
 }
 
 .px-pill {
@@ -1965,7 +2096,7 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
   left: 50%;
   bottom: -2px;
   transform: translateX(-50%);
-  font-size: clamp(7px, 1.9vw, 9px);
+  font-size: clamp(7px, 1.85vw, 9px);
   font-weight: 800;
   letter-spacing: 0.04em;
   line-height: 1.15;
@@ -1973,14 +2104,14 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
   border-radius: 2px;
   white-space: nowrap;
   pointer-events: none;
-  z-index: 5;
-  border: 1px solid rgba(247, 238, 219, 0.28);
-  background: rgba(18, 26, 28, 0.9);
-  color: #d6dfd8;
+  z-index: 6;
+  border: 1px solid rgba(247, 238, 219, 0.34);
+  background: rgba(18, 26, 28, 0.92);
+  color: #f7eedb;
 }
 .px-pill[data-state="working"] {
   background: var(--mint);
-  color: #0d1d16;
+  color: var(--on-mint);
   border-color: var(--mint);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
 }
@@ -2006,6 +2137,7 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
   max-height: 68px;
   padding: 7px 10px;
   background: var(--card);
+  color: var(--ink);
   border: 1px solid var(--divider);
   border-left: 3px solid var(--gold);
   border-radius: var(--radius);
@@ -2049,7 +2181,7 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
 }
 .inspector-pill.is-working {
   background: var(--mint);
-  color: #0d1d16;
+  color: var(--on-mint);
 }
 .inspector-pill.is-waiting {
   background: var(--gold);
@@ -2097,6 +2229,7 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
   min-width: 0;
   padding: 8px;
   background: var(--card);
+  color: var(--ink);
   border: 1px solid var(--divider);
   border-radius: var(--radius);
 }
@@ -2161,7 +2294,10 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
   background: color-mix(in srgb, var(--mustard-bg) 45%, var(--canvas));
 }
 .desk.is-idle {
-  opacity: 0.65;
+  border-color: var(--divider);
+}
+.desk.is-idle .desk-sprite {
+  opacity: 0.78;
 }
 .desk-sprite {
   position: relative;
@@ -2258,7 +2394,7 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
 }
 .desk.is-working .desk-status {
   background: var(--mint);
-  color: #0d1d16;
+  color: var(--on-mint);
 }
 .desk.is-waiting .desk-status {
   background: var(--gold);
@@ -2331,8 +2467,6 @@ html { scrollbar-color: var(--rule-strong) var(--canvas); }
 
 .agent-summary:focus-visible { outline-offset: -2px; }
 .agent-card { scroll-margin-top: 120px; }
-:root[data-theme="light"] { --active-tab: var(--signal); }
-:root { --active-tab: var(--gold); }
 .tab.is-active { border-bottom-color: var(--active-tab); }
 .tab.is-active .tab-count { background: var(--gold); color: var(--on-gold); }
 a { color: var(--signal); }
