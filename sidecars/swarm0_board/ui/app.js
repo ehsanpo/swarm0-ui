@@ -294,9 +294,15 @@ async function pollSwarm({ force = false } = {}) {
   try {
     const qs = new URLSearchParams();
     if (state.selectedSessionId) qs.set('conversationId', state.selectedSessionId);
+    qs.set('boardLimit', state.snapshot?.totalBoardCount > 600 ? '0' : '600');
     if (!force && state.etag) qs.set('etag', state.etag);
 
-    const data = await apiJson(`/api/swarm?${qs.toString()}`);
+    let data = await apiJson(`/api/swarm?${qs.toString()}`);
+    if (!data.unchanged && data.board?.length < data.totalBoardCount && qs.get('boardLimit') !== '0') {
+      qs.set('boardLimit', '0');
+      qs.delete('etag');
+      data = await apiJson(`/api/swarm?${qs.toString()}`);
+    }
     setBanner('', '');
 
     if (data.unchanged) {

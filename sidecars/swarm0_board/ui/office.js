@@ -120,6 +120,7 @@ function setDeskSprites(desk, dirUrl, reactUrl) {
     desk.react.style.backgroundPosition = officeFramePos(4);
     desk.fallback.hidden = true;
     desk.btn.dataset.sprite = 'ready';
+    if (office.scene) officeRenderScene();
   }).catch(() => { desk.btn.dataset.sprite = 'failed'; });
 }
 
@@ -140,7 +141,7 @@ function aimDesk(desk, x, y) {
   }
 }
 
-const office = { root: null, desks: new Map(), pods: new Map(), lines: null, floor: null, noteEl: null, metaEl: null, onFocus: () => {}, bound: false, resizeObs: null };
+const office = { root: null, desks: new Map(), pods: new Map(), noteEl: null, metaEl: null, onFocus: () => {}, bound: false };
 
 function officeBuild(container) {
   container.textContent = '';
@@ -155,11 +156,7 @@ function officeBuild(container) {
   head.append(titleWrap, office.metaEl);
 
   const floor = officeEl('div', 'floor');
-  const svgNs = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(svgNs, 'svg');
-  svg.setAttribute('class', 'office-lines');
-  svg.setAttribute('aria-hidden', 'true');
-  floor.append(svg);
+  officeBuildScene(floor);
 
   const command = officeEl('section', 'command');
   command.setAttribute('aria-label', 'Command desk');
@@ -190,17 +187,9 @@ function officeBuild(container) {
 
   office.noteEl = officeEl('div', 'office-note');
   office.noteEl.setAttribute('role', 'status');
-  root.append(head, floor, office.noteEl);
+  root.append(head, officeBuildReplay(), floor, office.noteEl);
   container.append(root);
   office.root = root;
-  office.floor = floor;
-  office.lines = svg;
-
-  if (typeof ResizeObserver === 'function') {
-    office.resizeObs?.disconnect();
-    office.resizeObs = new ResizeObserver(() => officeDrawLines());
-    office.resizeObs.observe(floor);
-  }
   officeBindGlobal(container);
 }
 
@@ -226,35 +215,10 @@ function officeBindGlobal(container) {
     office.desks.forEach((d) => {
       if (d.state !== 'working' || d.reacting) return;
       d.react.style.backgroundPosition = officeFramePos(OFFICE_REACTION_FRAMES[d.reactionIndex++ % 9]);
+      const sprite = office.scene.buttons.get(d.id)?.firstChild;
+      if (sprite) sprite.style.backgroundPosition = d.react.style.backgroundPosition;
     });
   }, 1400);
-}
-
-function officeDrawLines() {
-  const svg = office.lines;
-  if (!svg || !office.floor) return;
-  svg.textContent = '';
-  const fr = office.floor.getBoundingClientRect();
-  if (fr.width < 10 || getComputedStyle(svg).display === 'none') return;
-  const cmd = office.pods.get('command').getBoundingClientRect();
-  const rel = (r) => ({ l: r.left - fr.left, r: r.right - fr.left, t: r.top - fr.top, b: r.bottom - fr.top, cx: (r.left + r.right) / 2 - fr.left, cy: (r.top + r.bottom) / 2 - fr.top });
-  const c = rel(cmd);
-  svg.setAttribute('viewBox', `0 0 ${fr.width} ${fr.height}`);
-  for (const pod of OFFICE_PODS) {
-    const el = office.pods.get(pod.key);
-    if (!el.classList.contains('is-active')) continue;
-    const p = rel(el.getBoundingClientRect());
-    let a, b;
-    if (p.r <= c.l + 2) { a = [c.l, c.cy]; b = [p.r, p.cy]; }
-    else if (p.l >= c.r - 2) { a = [c.r, c.cy]; b = [p.l, p.cy]; }
-    else { a = [c.cx, c.b]; b = [p.cx, p.t]; }
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    const mx = (a[0] + b[0]) / 2;
-    const my = (a[1] + b[1]) / 2;
-    path.setAttribute('d', a[0] === b[0] || Math.abs(a[0] - b[0]) < 2 ? `M${a[0]} ${a[1]} L${b[0]} ${b[1]}` : `M${a[0]} ${a[1]} Q${mx} ${a[1]} ${mx} ${my} T${b[0]} ${b[1]}`);
-    path.setAttribute('class', 'dispatch-line');
-    svg.append(path);
-  }
 }
 
 function officeRosterInfo(snap, id) {
@@ -306,7 +270,6 @@ function updateDesk(desk, snap, workers) {
 function renderOfficeTab(container, state, handlers) {
   if (!office.root || !container.contains(office.root)) officeBuild(container);
   const snap = state.snapshot;
-  const workers = snap?.workers || [];
   office.onFocus = (desk) => {
     if (desk.worker?.conversationId) {
       office.noteEl.textContent = '';
@@ -320,20 +283,236 @@ function renderOfficeTab(container, state, handlers) {
       : `${info.name} (${info.role}) is not in this session.`;
   };
 
-  office.desks.forEach((desk) => updateDesk(desk, snap, workers));
+  officeUpdateReplay(snap);
+}
 
-  let activeTotal = 0;
+const OFFICE_POS = {
+  lenny: [215, 215], martin: [65, 265], rebecca: [143, 265], ida: [65, 342], luong: [143, 342],
+  jony: [265, 65], andreas: [345, 65], david: [345, 143], fredrik: [278, 315], esi: [356, 315],
+};
+const isoPoint = (x, y, z = 0) => [430 + (x - y) * Math.sqrt(3) / 2, 63 + (x + y) / 2 - z];
+const isoPoly = (cls, ...points) => `<polygon class="${cls}" points="${points.map(p => isoPoint(...p).join(',')).join(' ')}"/>`;
+function isoBox(cls, x, y, z, w, d, h) {
+  const a = [x, y, z+h], b = [x+w, y, z+h], c = [x+w, y+d, z+h], e = [x, y+d, z+h];
+  return isoPoly(`${cls} iso-front`, e, c, [x+w,y+d,z], [x,y+d,z]) +
+    isoPoly(`${cls} iso-side`, b, c, [x+w,y+d,z], [x+w,y,z]) + isoPoly(`${cls} iso-top`, a,b,c,e);
+}
+const isoLine = (cls, points) => `<polyline class="${cls}" points="${points.map(p => isoPoint(...p).join(',')).join(' ')}"/>`;
+
+// Terminal layout adapted from dontbemichael floor-inline.html (MIT; assets/dontbemichael-LICENSE.txt).
+function officeTerminal(x, y) {
+  const screen = (xx, zz, w) => isoLine('iso-readout', [[x+xx,y-7,zz],[x+xx+w,y-7,zz]]);
+  return isoBox('iso-desk',x-24,y-12,0,4,4,20) + isoBox('iso-desk',x+20,y+10,0,4,4,20) +
+    isoBox('iso-desk',x-25,y-15,19,50,30,4) + isoBox('iso-screen',x-21,y-11,23,29,4,19) +
+    screen(-21,37,29) + screen(-17,32,14) + screen(-17,27,19);
+}
+
+function officeBuildScene(floor) {
+  const scene = officeEl('div', 'iso-office');
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns,'svg');
+  svg.setAttribute('viewBox','0 0 860 520');
+  svg.setAttribute('aria-hidden','true');
+  let content = isoBox('iso-slab',0,0,-18,430,430,18);
+  for(let i=20;i<430;i+=20) {
+    content += isoLine('iso-grid',[[i,0],[i,430]]) + isoLine('iso-grid',[[0,i],[430,i]]);
+  }
+  content += isoBox('iso-pad iso-design',31,229,0,149,150,2) +
+    isoBox('iso-pad iso-engineering',232,31,0,149,149,2) +
+    isoBox('iso-pad iso-security',242,279,0,151,73,2);
+  content += '<g class="iso-paths"></g>';
+  for (const [id,[x,y]] of Object.entries(OFFICE_POS).sort((a,b)=>(a[1][0]+a[1][1])-(b[1][0]+b[1][1]))) {
+    content += `<g data-seat="${id}">${id === 'lenny' ? isoBox('iso-glass',181,181,0,68,68,74) : officeTerminal(x,y)}</g>`;
+  }
+  for (const [x,y] of [[35,183],[401,176],[201,394]]) {
+    const [px,py]=isoPoint(x,y,16);
+    content += isoBox('iso-pot',x-7,y-7,0,14,14,16) + `<path class="iso-plant" d="M${px} ${py}q-19-24 0-12q12-25 16-14q-1 16-16 26Z"/>`;
+  }
+  content += isoBox('iso-cooler',97,102,0,18,18,28) + isoBox('iso-glass',100,105,28,12,12,16);
+  svg.innerHTML = content;
+  const counts = officeEl('div','iso-counts');
+  const bubble = officeEl('div','iso-bubble');
+  bubble.hidden = true;
+  scene.append(svg, counts, bubble);
+  floor.append(scene);
+  office.scene = { paths: svg.querySelector('.iso-paths'), scene, counts, bubble, buttons: new Map() };
+}
+
+function officeRenderScene() {
+  const sc = office.scene;
+  const counts = { working:0,waiting:0,done:0,idle:0 };
+  const replay = office.replay;
+  const message = replay?.index >= 0 ? replay.board[replay.index] : null;
+  const targets = new Set((message?.mentions || []).map(name => officePersona(name, replay.snap)));
+  const speaker = message?.persona?.base || officePersona(message?.agent, replay?.snap);
+  let lines = '';
+  for (const [id,d] of office.desks) {
+    const [x,y] = OFFICE_POS[id];
+    const [px,py] = isoPoint(x,y,id === 'lenny' ? 45 : 30);
+    if (!sc.buttons.has(id)) {
+      const button = officeEl('button','iso-seat');
+      button.type = 'button';
+      button.style.setProperty('--seat-x',`${px/8.6}%`);
+      button.style.setProperty('--seat-y',`${py/5.2}%`);
+      const sprite = officeEl('span','iso-mascot');
+      const hud = officeEl('span','iso-hud');
+      hud.setAttribute('aria-hidden','true');
+      hud.append(officeEl('strong'),officeEl('span'),officeEl('span','iso-hud-status'),officeEl('span'),officeEl('progress'));
+      button.append(sprite,hud);
+      button.addEventListener('click',() => d.btn.click());
+      sc.scene.append(button);
+      sc.buttons.set(id,button);
+    }
+    const button = sc.buttons.get(id);
+    button.setAttribute('aria-label',`${d.name.textContent}: ${d.state}. Open agent details`);
+    button.dataset.state = d.state;
+    const sprite = d.state === 'working' && !officeMotion.matches ? d.react : d.dir;
+    button.firstChild.style.backgroundImage = sprite.style.backgroundImage;
+    button.firstChild.style.backgroundPosition = sprite.style.backgroundPosition;
+    button.firstChild.textContent = d.dir.style.backgroundImage ? '' : d.name.textContent.slice(0,2);
+    const [label,role,status,snippet,progress] = button.lastChild.children;
+    label.textContent = d.name.textContent;
+    role.textContent = d.role.textContent;
+    status.textContent = d.state;
+    snippet.textContent = d.say.textContent;
+    progress.max = 100;
+    const context = parseFloat(d.fill.style.width);
+    progress.hidden = !d.ctxText.textContent.includes('%');
+    progress.value = Number.isFinite(context) ? context : 0;
+    counts[d.state]++;
+    if (id !== 'lenny' && (message ? targets.has(id) : d.state === 'working')) {
+      lines += isoLine('dispatch-line',[[215,215],[x,215],[x,y]]);
+    }
+  }
+  if (sc.paths.innerHTML !== lines) sc.paths.innerHTML = lines;
+  sc.counts.textContent = `${counts.working} working · ${counts.waiting} waiting · ${counts.done} done · ${office.desks.size} desks`;
+  sc.bubble.hidden = !speaker || !OFFICE_POS[speaker];
+  if (!sc.bubble.hidden) {
+    const [x,y] = isoPoint(...OFFICE_POS[speaker],65);
+    sc.bubble.style.setProperty('--seat-x',`${Math.max(20,Math.min(80,x/8.6))}%`);
+    sc.bubble.style.setProperty('--seat-y',`${y/5.2}%`);
+    sc.bubble.textContent = officePlain(message.text,110);
+  }
+}
+
+function officePersona(name, snap) {
+  if (name === 'coordinator') return 'lenny';
+  return snap?.workers?.find(w => w.name === name)?.persona?.base || name;
+}
+
+function officeBuildReplay() {
+  const root = officeEl('div','office-replay');
+  root.setAttribute('role','group');
+  root.setAttribute('aria-label','Session replay');
+  const play = officeEl('button','btn btn-primary','Replay');
+  const live = officeEl('button','btn','Live');
+  play.type = live.type = 'button';
+  const speed = officeEl('select');
+  speed.setAttribute('aria-label','Playback speed');
+  for (const rate of [1,2,5,10]) {
+    const opt = officeEl('option','',`${rate}x`);
+    opt.value = rate;
+    speed.append(opt);
+  }
+  const scrub = officeEl('input');
+  scrub.type = 'range';
+  scrub.min = '0';
+  scrub.setAttribute('aria-label','Board message');
+  const readout = officeEl('output','num');
+  const ticker = officeEl('div','office-ticker');
+  office.replay = { play,live,speed,scrub,readout,ticker,index:-1,timer:0,board:[],snap:null,sessionId:null };
+  play.addEventListener('click',() => {
+    const r = office.replay;
+    if (r.timer) officePauseReplay();
+    else if (r.index < 0 || r.index >= r.board.length-1) {
+      r.index = 0;
+      officeAdvanceReplay();
+    } else officeAdvanceReplay();
+    officeRefreshFrame();
+  });
+  live.addEventListener('click',() => { officePauseReplay(); office.replay.index = -1; officeUpdateReplay(office.replay.latest); });
+  scrub.addEventListener('input',() => { officePauseReplay(); office.replay.index = Number(scrub.value); officeRefreshFrame(); });
+  speed.addEventListener('change',() => { if (office.replay.timer) officeAdvanceReplay(); });
+  root.append(play,speed,scrub,readout,live,ticker);
+  return root;
+}
+
+function officePauseReplay() {
+  clearTimeout(office.replay.timer);
+  office.replay.timer = 0;
+}
+
+function officeAdvanceReplay() {
+  const r = office.replay;
+  officePauseReplay();
+  if (r.index >= r.board.length-1) return;
+  const delay = Date.parse(r.board[r.index+1].time) - Date.parse(r.board[r.index].time);
+  r.timer = setTimeout(() => { r.index++; officeAdvanceReplay(); officeRefreshFrame(); },
+    Math.max(100,Math.min(5000, delay || 1000)/Number(r.speed.value)));
+}
+
+function officeRefreshFrame() {
+  const r = office.replay;
+  const msg = r.board[r.index];
+  const history = new Map();
+  const last = new Map();
+  for (let i=0;i<=r.index;i++) {
+    const m = r.board[i];
+    if (m.kind === 'brief') {
+      for (const name of m.mentions || []) history.set(name,'working');
+    }
+    history.set(m.agent,m.isDone ? 'done' : 'working');
+    last.set(m.persona?.base || officePersona(m.agent,r.snap),m);
+  }
+  const statusByPersona = new Map();
+  for (const [name,status] of history) {
+    const id = officePersona(name,r.snap);
+    if (statusByPersona.get(id) !== 'working') statusByPersona.set(id,status);
+  }
+  for (const desk of office.desks.values()) {
+    updateDesk(desk,r.snap,r.snap?.workers || []);
+    if (msg) {
+      desk.state = statusByPersona.get(desk.id) || 'idle';
+      desk.status.textContent = desk.state;
+      desk.btn.className = `desk is-${desk.state}`;
+      desk.btn.querySelector('.status-dot').className = `status-dot is-${desk.state}`;
+      desk.ctxText.textContent = 'Context not recorded';
+      desk.fill.style.width = '0%';
+      desk.say.textContent = officePlain(last.get(desk.id)?.text,90);
+    }
+  }
+  let active=0;
   for (const pod of OFFICE_PODS) {
     const el = office.pods.get(pod.key);
-    const active = pod.ids.filter((id) => office.desks.get(id).state !== 'idle').length;
-    activeTotal += active;
-    el.classList.toggle('is-active', active > 0);
-    el._count.textContent = `${active}/${pod.ids.length} active`;
+    const count = pod.ids.filter(id => ['working','waiting'].includes(office.desks.get(id).state)).length;
+    active+=count;
+    el.classList.toggle('is-active',count>0);
+    el._count.textContent = `${count}/${pod.ids.length} active`;
   }
-  const lenny = office.desks.get('lenny');
-  if (!lenny.say.textContent && snap?.swarm?.title) lenny.say.textContent = officePlain(`Goal: ${snap.swarm.title}`, 160);
-  office.metaEl.textContent = snap?.hasSwarm
-    ? `${activeTotal} active of ${OFFICE_PODS.reduce((n, p) => n + p.ids.length, 0)} desks`
-    : snap ? 'No swarm in this session' : 'Loading office';
-  officeDrawLines();
+  office.metaEl.textContent = msg ? 'Status inferred from board posts' : r.snap?.hasSwarm ? `${active} active · ${office.desks.size} desks` : r.snap ? 'No swarm in this session' : 'Loading office';
+  r.play.textContent = r.timer ? 'Pause' : msg ? 'Play' : 'Replay';
+  r.play.disabled = !r.board.length;
+  r.live.disabled = !msg;
+  r.scrub.disabled = !r.board.length;
+  r.scrub.max = Math.max(0,r.board.length-1);
+  r.scrub.value = msg ? r.index : Math.max(0,r.board.length-1);
+  r.scrub.setAttribute('aria-valuetext', msg ? `Message ${msg.seq}` : 'Live');
+  r.readout.textContent = msg ? `#${msg.seq} · ${fmtTime(msg.time)}` : r.board.length ? `#${r.board[0].seq}–#${r.board.at(-1).seq}` : 'No history';
+  r.ticker.textContent = msg ? `${msg.persona?.displayName || msg.agent}: ${officePlain(msg.text,240)}` : '';
+  officeRenderScene();
+}
+
+function officeUpdateReplay(snap) {
+  const r = office.replay;
+  r.latest = snap;
+  if (r.sessionId !== snap?.conversationId) {
+    officePauseReplay();
+    r.index = -1;
+    r.sessionId = snap?.conversationId;
+  }
+  if (r.index < 0) {
+    r.snap = snap;
+    r.board = snap?.board || [];
+  }
+  officeRefreshFrame();
 }
